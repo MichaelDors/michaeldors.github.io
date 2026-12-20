@@ -21,6 +21,170 @@ const countdownConsoleStyle = [
 console.log('%cMinutehand', countdownConsoleStyle);
 
 let userInteracted = false;
+const lifecycle = window.MinutehandLifecycle;
+let lifecycleReady = false;
+let legacyEditRequested = false;
+let lastSerializedConfig = null;
+let saveState = 'idle';
+let draftStored = true;
+let pins = [];
+let pinsLoaded = false;
+let pinBusy = false;
+let pinLoadVersion = 0;
+let cachedPinUser = null;
+
+function savedLink() {
+    return window.CountdownDataSourceOrigin === 'db' && window.CountdownDataID && !countdownIsCard
+        ? lifecycle.savedURL(window.CountdownDataID) : null;
+}
+function currentPin() {
+    const url = savedLink() || (window.CountdownDataSourceOrigin === 'legacy' ? window.MinutehandLegacyURL : null);
+    if (!url) return null;
+    return { url, title: document.getElementById('countdowntitle').value.trim() || 'Untitled countdown' };
+}
+function persistDraft(data) {
+    window.MinutehandDraftToken ||= lifecycle.makeToken();
+    draftStored = lifecycle.writeDraft(window.MinutehandDraftToken, data);
+    const url = new URL(location.href);
+    url.search = '?draft=' + encodeURIComponent(window.MinutehandDraftToken);
+    url.hash = '';
+    if (url.href !== location.href) history.replaceState(null, '', url);
+}
+function signInForCountdown() {
+    if (savedLink()) return 'auth?id=' + encodeURIComponent(window.CountdownDataID);
+    if (window.CountdownDataSourceOrigin === 'legacy') {
+        const token = lifecycle.makeToken();
+        if (lifecycle.writeDraft(token, new URL(window.MinutehandLegacyURL).search)) return 'auth?resume=' + encodeURIComponent(token);
+    }
+    if (window.CountdownDataSourceOrigin === 'draft') {
+        persistDraft(window.CountdownDataSource);
+        if (!draftStored) { showToast('Your browser cannot keep this draft through sign-in.', 'error'); return null; }
+        return 'auth?draft=' + encodeURIComponent(window.MinutehandDraftToken);
+    }
+    return 'auth';
+}
+function refreshSharingUI() {
+    const url = savedLink();
+    for (const id of ['sharingcenter', 'sharing-controls', 'sharingcenter-info', 'countdown-info-editor-section']) {
+        const el = document.getElementById(id);
+        if (el) el.hidden = !url;
+    }
+    document.getElementById('sharing-placeholder').hidden = !!url;
+    document.getElementById('sharing-placeholder').textContent = window.CountdownDataSourceOrigin === 'legacy'
+        ? 'This is a legacy countdown link. Customize it to create a new shareable countdown.'
+        : 'Sharing becomes available when your countdown is saved.';
+    const previous = document.getElementById('linkinput').value;
+    for (const id of ['linkinput', 'linkinput-info']) document.getElementById(id).value = url || '';
+    if (url && previous !== url) makeQR();
+    const signUp = document.getElementById('info-signup-link');
+    signUp.href = savedLink() ? 'auth?id=' + encodeURIComponent(window.CountdownDataID) : 'auth';
+}
+async function refreshPins() {
+    if (countdownIsCard) return;
+    const version = ++pinLoadVersion;
+    const user = window.MinutehandSessionUser;
+    if (!user) {
+        pins = []; pinsLoaded = false; cachedPinUser = null;
+        updateSaveButtonText(); return;
+    }
+    if (cachedPinUser !== user.id) { pins = []; pinsLoaded = false; cachedPinUser = user.id; }
+    try {
+        const { data, error } = await window.supabaseClient.from('user_dashboards')
+            .select('dashboard_data').eq('user_id', user.id).maybeSingle();
+        if (version !== pinLoadVersion || window.MinutehandSessionUser?.id !== user.id) return;
+        if (error) throw error;
+        const local = lifecycle.readArray(localStorage, 'dashboardsaved');
+        const deleted = new Set(lifecycle.readArray(localStorage, 'dashboard_deleted_items'));
+        pins = lifecycle.mergePins(local, data?.dashboard_data || [], deleted);
+        pinsLoaded = true;
+    } catch {
+        if (version === pinLoadVersion) pinsLoaded = false;
+    }
+    if (version === pinLoadVersion) updateSaveButtonText();
+}
+function isPinned() {
+    const pin = currentPin();
+    return !!pin && pins.some(item => lifecycle.pinKey(item) === lifecycle.pinKey(pin));
+}
+async function toggleCurrentPin() {
+    if (countdownIsCard || viewerPreviewActive || pinBusy) return;
+    if (!window.MinutehandSessionUser) { const url = signInForCountdown(); if (url) location.href = url; return; }
+    if (!pinsLoaded) { await refreshPins(); return; }
+    const pin = currentPin();
+    if (!pin) return;
+    const user = window.MinutehandSessionUser;
+    pinBusy = true;
+    ++pinLoadVersion;
+    updateSaveButtonText();
+    try {
+        // Read the latest cloud bookmarks before changing one; don't overwrite
+        // another device's additions with a stale local array.
+        const { data, error } = await window.supabaseClient.from('user_dashboards')
+            .select('dashboard_data').eq('user_id', user.id).maybeSingle();
+        if (error) throw error;
+        if (window.MinutehandSessionUser?.id !== user.id) return;
+        const deleted = new Set(lifecycle.readArray(localStorage, 'dashboard_deleted_items'));
+        const merged = lifecycle.mergePins(lifecycle.readArray(localStorage, 'dashboardsaved'), data?.dashboard_data || [], deleted);
+        const next = lifecycle.togglePin(merged, pin, deleted);
+        const result = await window.supabaseClient.from('user_dashboards').upsert({
+            user_id: user.id, dashboard_data: next, updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (result.error) throw result.error;
+        if (window.MinutehandSessionUser?.id !== user.id) return;
+        pins = next;
+        try {
+            localStorage.setItem('dashboardsaved', JSON.stringify(next));
+            localStorage.setItem('dashboard_deleted_items', JSON.stringify([...deleted]));
+        } catch {}
+        showToast(isPinned() ? 'Pinned to your Dashboard' : 'Unpinned from your Dashboard', 'success');
+    } catch (error) {
+        showToast('Could not update your pins. Try again.', 'error');
+    } finally { pinBusy = false; updateSaveButtonText(); }
+}
+function updateSaveButtonText() {
+    if (countdownIsCard) return;
+    const origin = window.CountdownDataSourceOrigin;
+    const signedIn = !!window.MinutehandSessionUser;
+    let message, label, disabled = false, action = 'pin', icon = 'fa-thumbtack';
+    if (saveState === 'saving') { message = 'Saving your countdown…'; label = 'Saving…'; disabled = true; icon = 'fa-spinner fa-spin'; }
+    else if (saveState === 'conflict') { message = 'Changes not saved — see Sharing & editors'; label = 'Conflict'; disabled = true; }
+    else if (saveState === 'error') { message = 'Your changes could not be saved'; label = signedIn ? 'Retry' : 'Sign in'; action = signedIn ? 'retry' : 'signin'; icon = signedIn ? 'fa-rotate-right' : 'fa-right-to-bracket'; }
+    else if (origin === 'draft') {
+        message = draftStored ? 'Not saved yet' : 'Not saved yet · this browser could not keep your draft';
+        label = signedIn ? 'Retry save' : 'Sign in';
+        action = signedIn ? 'retry' : 'signin'; icon = signedIn ? 'fa-rotate-right' : 'fa-right-to-bracket';
+    } else if (!signedIn) { message = 'Pin this countdown for quick access'; label = 'Sign in to pin'; action = 'signin'; icon = 'fa-right-to-bracket'; }
+    else if (!pinsLoaded) { message = 'Your pins are not loaded yet'; label = 'Refresh'; action = 'refresh'; icon = 'fa-rotate-right'; }
+    else if (pinBusy) { message = 'Updating your Dashboard…'; label = 'Updating…'; disabled = true; }
+    else if (isPinned()) { message = 'Pinned to your Dashboard'; label = 'Unpin'; icon = 'fa-thumbtack-slash'; }
+    else { message = 'Pin this countdown for quick access'; label = 'Pin'; }
+    for (const [textId, buttonId] of [['savetext', 'savedash'], ['info-pin-text', 'info-pin-button']]) {
+        const text = document.getElementById(textId), button = document.getElementById(buttonId);
+        if (!text || !button) continue;
+        if (text.textContent !== message) text.textContent = message;
+        if (button.dataset.action !== action || button.dataset.label !== label) {
+            button.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i> ' + label;
+            button.dataset.action = action; button.dataset.label = label;
+        }
+        button.disabled = disabled || (buttonId === 'info-pin-button' && viewerPreviewActive);
+        button.title = label;
+    }
+    document.getElementById('saveBar').classList.add('visible');
+    const pin = currentPin();
+    // Personal hash shortcuts are only retained for existing legacy pins.
+    const shortcut = !!pin && origin === 'legacy' && isPinned() && pin.title !== 'Untitled countdown';
+    document.getElementById('localshortcutcontainerdiv').style.display = shortcut ? '' : 'none';
+    document.getElementById('localshortcutcontainerdivtooltip').style.display = shortcut ? '' : 'none';
+    document.getElementById('locallinkinput').value = shortcut
+        ? 'https://michaeldors.com/mcacountdown/betatimer#' + encodeURIComponent(pin.title) : '';
+}
+function footerAction(button) {
+    if (button.disabled || viewerPreviewActive || countdownIsCard) return;
+    if (button.dataset.action === 'signin') { const url = signInForCountdown(); if (url) location.href = url; }
+    else if (button.dataset.action === 'retry') syncCountdownToDatabase(window.CountdownDataSource);
+    else if (button.dataset.action === 'refresh') refreshPins();
+    else toggleCurrentPin();
+}
 let dataReadyExecuted = false;
 
 // Debounce function for limiting how often a function can be called
@@ -82,6 +246,7 @@ function updateCountdownAccessUI() {
     gear.setAttribute('aria-expanded', String(!opening));
     gear.setAttribute('aria-label', `${opening ? 'Open' : 'Close'} countdown ${editing ? 'options' : 'information'}`);
     updateInfoViewerActions();
+    if (lifecycleReady) updateSaveButtonText();
 }
 
 function updateInfoViewerActions() {
@@ -196,177 +361,13 @@ function updateTitlePosition(fontSize) {
 }
 
 
-  function handleTitleNavigation() {
-      const fullUrl = window.location.href;
-      const urlParts = fullUrl.split('#');
-      if (urlParts.length < 2) return; // No hash present
-  
-      const urlTitle = urlParts.pop().toLowerCase().trim();
-      if (!urlTitle || urlTitle === 'betatimer.html' || urlTitle === 'timer.html' || urlTitle === 'betatimer' || urlTitle === 'timer') return;
-  
-      const savedLinks = localStorage.getItem('dashboardsaved');
-      if (!savedLinks) return;
-  
-      try {
-          const links = JSON.parse(savedLinks);
-  
-          const matchingCountdown = links.find(link => {
-              try {
-                  const linkUrl = new URL(link.url, window.location.origin);
-                  const titleParam = linkUrl.searchParams.get('title');
-                  return titleParam && decodeURIComponent(titleParam).toLowerCase().trim() === decodeURIComponent(urlTitle);
-              } catch (e) {
-                  console.error('Error parsing URL:', e);
-                  return false;
-              }
-          });
-  
-          if (matchingCountdown) {
-              window.location.href = matchingCountdown.url;
-              window.location.replace(matchingCountdown.url);
-          }
-      } catch (e) {
-          console.error('Error parsing saved countdowns:', e);
+  function unloadPage() {
+      if ((window.CountdownDataSourceOrigin === 'draft' && !draftStored) ||
+          saveState === 'saving' || saveState === 'error' || saveState === 'conflict') {
+          return 'Some changes have not been saved. Do you still want to leave?';
       }
   }
-      
-  function updateSaveButtonText() {
-    title = "";
-    if(document.getElementById("countdowntitle")){
-        title = document.getElementById("countdowntitle").value;
-    }else{
-     title = 'finishedcddone';
-    }
 
-    schedule_resettimeinputs();
-
-      // Get the existing links from localStorage
-      const savedLinks = localStorage.getItem("dashboardsaved");
-      let links = [];
-      
-      try {
-          links = savedLinks ? JSON.parse(savedLinks) : [];
-      } catch (e) {
-          return;
-      }
-  
-      // Get the current URL parameters
-      const currentUrl = document.getElementById("linkinput").value;
-  
-      
-  // Function to get sorted parameters from URL, filtering out default values
-  const getUrlParams = (url) => {
-      try {
-          const urlObj = new URL(url);
-          const params = new URLSearchParams(urlObj.search);
-          
-          // Define default values to filter out
-          const defaults = {
-              colorone: '8426ff',
-              colortwo: '3ab6ff',
-              colorthree: '00df52',
-              colorfour: 'ff9900'
-          };
-  
-          // Only the complete default palette is equivalent to an omitted palette.
-          // Removing one of its colors is still an edit that needs to be saved.
-          const hasDefaultPalette = Object.entries(defaults).every(([key, value]) => params.get(key) === value) &&
-              !['color5', 'color6', 'color7', 'color8'].some(key => params.has(key));
-          const filteredParams = [...params.entries()].filter(([key, value]) => {
-              if (hasDefaultPalette && defaults[key] && value === defaults[key]) {
-                  return false;
-              }
-              return true;
-          });
-  
-          return new URLSearchParams(filteredParams.sort()).toString();
-      } catch (e) {
-          return '';
-      }
-  };
-  
-      // Default button text
-      let buttonText = '<i class="fa-solid fa-star"></i> Save';
-  
-      // Only proceed if we have a title to compare
-      if (title) {
-          const matchingLink = links.find(link => {
-              try {
-                  const linkUrl = new URL(link.url);
-                  const linkTitle = linkUrl.searchParams.get('title');
-                  // Only check if titles match, don't compare URLs here
-                  return linkTitle && linkTitle.toLowerCase() === title.toLowerCase();
-              } catch (e) {
-                  return false;
-              }
-          });
-  
-          if (matchingLink) {
-              // Now compare the URLs separately
-              const urlsMatch = getUrlParams(matchingLink.url) === getUrlParams(currentUrl);
-              if (urlsMatch) {
-                  buttonText = '<i class="fa-solid fa-circle-check"></i> Saved';
-              } else {
-                  buttonText = '<i class="fa-solid fa-star"></i> Update';
-              }
-          }
-      }
-      
-      const saveBar = document.getElementById('saveBar');
-      const saveText = document.getElementById('savetext');
-      
-      if (buttonText.includes('Saved')) {
-        saveBar.classList.remove('visible');
-        saveBar.classList.add('hiding');
-        setTimeout(() => {
-          saveBar.classList.remove('hiding');
-        }, 300); // duration matches CSS transition
-      } else {
-        saveText.textContent = buttonText.includes('Update')
-          ? "Don't forget to save your changes"
-          : "Pin this to your Dashboard to revisit easily";
-      
-        saveBar.classList.remove('hiding');
-        saveBar.classList.add('visible');
-      }
-
-      const saveButton = document.getElementById('savedash');
-      if (saveButton) {
-          saveButton.innerHTML = buttonText;
-      }
-
-      // Store user metadata in localStorage after saving dashboard
-      // (Assume supabase is globally available if user is logged in)
-      if (typeof supabase !== "undefined" && supabase.auth && typeof supabase.auth.getUser === "function") {
-        // getUser() returns a Promise
-        supabase.auth.getUser().then(function(user) {
-          const user_metadata = user?.data?.user?.user_metadata;
-          if (user_metadata) {
-            localStorage.setItem('dashboardsaved_userdata', JSON.stringify({
-              name: user_metadata.full_name || '',
-              avatar_url: user_metadata.avatar_url || ''
-            }));
-          }
-        }).catch(function(e){
-          // ignore errors
-        });
-      }
-  }
-  
-  //function unloadPage(){ 
-  //	if(document.getElementById('savedash').innerHTML == '<i class="fa-solid fa-star"></i> Update'){
-  //		return "Some of your changes have not been saved to Dashboard. Are you sure you want to close this page?";
-  //	}
-  //}
-
-  function unloadPage(){ 
-    if(window.CountdownDataSourceOrigin == "testing"){
-        return "You need to log in to save your countdown. Do you still want to leave this page?";
-    }else if(isInCooldown){
-        return "Some of your changes have not been saved yet. Are you sure you want to close this page?";
-    } 
-}
-  
   if (!countdownIsCard) {
   window.onbeforeunload = unloadPage;
   }
@@ -790,7 +791,7 @@ if(!getParameterFromSource('schedule')){
       else {
           css.style.setProperty('--typeface', "Fredoka One"); //if no parameter is found for the typeface, simply set it to the default (Fredoka One)
       }
-      handleTitleNavigation();
+
 
   
           //date
@@ -807,40 +808,7 @@ if(!getParameterFromSource('schedule')){
               document.getElementById("autopilotpopupmobile")?.remove(); //same with mobile Autopilot popup
           }
           else if (!hasActiveSchedule) { // Autopilot applies only to ordinary countdowns
-              const savedLinks = localStorage.getItem("dashboardsaved"); //get dashboard save data
-      
-
-    if ((savedLinks) && (savedLinks !== '[]' && savedLinks !== '' && savedLinks !== 'null') && !getParameterFromSource("createnew")) { // if countdowns have been saved
-        const fullUrl = window.location.href;
-        const urlParts = fullUrl.split('#');
-        let hasMatchingCountdown = false;
-
-        if (urlParts.length >= 2) { // Check if there's a hash
-            const urlTitle = urlParts.pop().toLowerCase().trim();
-            if (urlTitle && urlTitle !== 'betatimer.html' && urlTitle !== 'timer.html' || urlTitle === 'betatimer' || urlTitle === 'timer') {
-                try {
-                    const links = JSON.parse(savedLinks);
-                    hasMatchingCountdown = links.some(link => {
-                        try {
-                            const linkUrl = new URL(link.url, window.location.origin);
-                            const titleParam = linkUrl.searchParams.get('title');
-                            return titleParam && decodeURIComponent(titleParam).toLowerCase().trim() === decodeURIComponent(urlTitle);
-                        } catch (e) {
-                            console.error('Error parsing URL:', e);
-                            return false;
-                        }
-                    });
-                } catch (e) {
-                    console.error('Error parsing saved countdowns:', e);
-                }
-            }
-        }
-
-        if (!hasMatchingCountdown) {
-            window.location.href = "countdowndashboard"; //take the user to their dashboard
-        }
-    }
-              else{ //no countdowns have been saved; new user experience with Autopilot  
+              { // New countdowns start with the next Timekeeper suggestion.
                 const { nextHoliday, matchingHoliday } = getHolidayData();
                 document.getElementById("autopilotprediction").innerHTML = nextHoliday.fullname; //set Autopilot to tell the user that NYD is next
                 document.getElementById("autopilotpredictionmobile").innerHTML = nextHoliday.fullname; //same for Autopilot mobile
@@ -1196,14 +1164,14 @@ class ConfettiManager {
                 
                 if (!session) {
                     // User is not logged in, redirect to auth page
-                    const authUrl = window.CountdownDataID ? `auth?id=${window.CountdownDataID}` : 'auth';
-                    window.location.href = authUrl;
+                    const authUrl = signInForCountdown();
+                    if (authUrl) window.location.href = authUrl;
                     return;
                 }
             } else {
                 // Supabase client not available, redirect to auth page
-                const authUrl = window.CountdownDataID ? `auth?id=${window.CountdownDataID}` : 'auth';
-                window.location.href = authUrl;
+                const authUrl = signInForCountdown();
+                if (authUrl) window.location.href = authUrl;
                 return;
             }
             
@@ -1541,10 +1509,18 @@ function initFloatingIcons() {
         includeButton.innerHTML = defaultItem.innerHTML;
       }
   
+      function encodeEndingSound(value) {
+          try { return btoa(value); }
+          catch {
+              try { return btoa(new URL(value).href); }
+              catch { return ''; }
+          }
+      }
+
       function SetCountDowngeneral() { //gets called quite a bit, updates all settings and parameters to match the current state
         // Viewer interactions must not serialize controls or enqueue new saves.
         // Saves already queued before preview remain free to finish.
-        if (viewerPreviewActive) return;
+        if (!lifecycleReady || viewerPreviewActive) return;
         countDownDate = new Date(document.querySelector(".datepicker").value);
         var css = document.querySelector(':root');
         MinutehandColors.refresh();
@@ -1563,16 +1539,6 @@ function initFloatingIcons() {
               document.querySelector('meta[property="og:title"]').setAttribute('content', 'Minutehand - Michael Dors');
           }
 
-          if(cdtitle && ((document.getElementById('savedash').innerHTML == '<i class="fa-solid fa-star"></i> Update') || document.getElementById('savedash').innerHTML == '<i class="fa-solid fa-circle-check"></i> Saved')){
-              document.getElementById('localshortcutcontainerdiv').style.display = '';
-              document.getElementById('localshortcutcontainerdivtooltip').style.display = '';
-          }
-          else{
-              document.getElementById('localshortcutcontainerdiv').style.display = 'none';
-              document.getElementById('localshortcutcontainerdivtooltip').style.display = 'none';
-          }
-          
-  
           if(countDownDate.getMonth() === 11 && countDownDate.getDate() === 25) { // December is month 11 (0-based)
               document.querySelector('meta[property="og:image"]').setAttribute('content', 'sharepanels/christmasshare.jpg');
           }else{
@@ -1596,7 +1562,7 @@ function initFloatingIcons() {
               }
           });
   
-          const sourceSchedule = parameter('schedule') || getParameterFromSource('schedule');
+          const sourceSchedule = getParameterFromSource('schedule');
           // Loading the schedule editor also initializes empty collections for
           // ordinary timers. Opening Options must not convert those to schedules.
           const scheduleEnabled = (sourceSchedule && sourceSchedule !== 'null') ||
@@ -1611,68 +1577,41 @@ function initFloatingIcons() {
           '&typeface=' + encodeURIComponent(css.style.getPropertyValue('--typeface')) + 
           '&atc=' + bgstring + 
           '&title=' + encodeURIComponent(cdtitle) + 
-          '&confettitype=' + confettiType + 
+          '&confettitype=' + encodeURIComponent(confettiType) +
       '&progress=' + document.getElementById("progressdatepicker").value + 
       '&progressposition=' + progressbarposition + 
-          '&endingsound=' + btoa(document.getElementById("audioLink").value) + 
+          '&endingsound=' + encodeEndingSound(document.getElementById("audioLink").value) +
           '&schedule=' + encodedSchedule +
           (parameter('cardmode') ? '&cardmode=true' : '');
 
-          window.CountdownDataSource = parameterstring;
-
-          var refresh = window.location.protocol + "//" + window.location.host + window.location.pathname + parameterstring;
-          
-          // Check if parameters have actually changed to avoid unnecessary iframe reloads
-          var previewUrl = parameter('cardmode') ? refresh : refresh + "&cardmode=true";
-          
-          // Only update URL if it's actually different to avoid unnecessary history entries
-          if(window.CountdownDataSourceOrigin == "url"){
-            if (window.location.href !== refresh) {
-                window.history.replaceState({ path: refresh }, '', refresh); //update current URL without creating new history entry
-            }
-  
-            document.getElementById("linkinput").value = refresh; //refresh the link
-            document.getElementById("linkinput-info").value = refresh; //refresh the info pane link
-            updatePreviewIframe(previewUrl);
-            document.getElementById("locallinkinput").value = "https://michaeldors.com/mcacountdown/betatimer#" + encodeURIComponent(cdtitle);
-            if(document.getElementById('qrcodecontainerdiv').offsetWidth > document.getElementById("localshortcutcontainerdiv").style.width){
-                document.getElementById("localshortcutcontainerdiv").style.width = document.getElementById('qrcodecontainerdiv').offsetWidth + 'px';
-            }
-          }else if (window.CountdownDataSourceOrigin == "db"){
-            if(window.CountdownDataID){
-                var dbrefresh = window.location.protocol + "//" + window.location.host + window.location.pathname + "?id=" + window.CountdownDataID;
-            }else{
-                var dbrefresh = window.location.protocol + "//" + window.location.host + window.location.pathname;
-            }
-            const currentAddress = countdownIsCard ? dbrefresh + '&cardmode=true' : dbrefresh;
-            window.history.replaceState({path: currentAddress}, '', currentAddress);
-            document.getElementById("linkinput").value = dbrefresh; //refresh the link
-            document.getElementById("linkinput-info").value = dbrefresh; //refresh the info pane link
-            updatePreviewIframe(previewUrl);
-            document.getElementById("locallinkinput").value = "https://michaeldors.com/mcacountdown/betatimer#" + encodeURIComponent(getParameterFromSource('title'));
-            if(document.getElementById('qrcodecontainerdiv').offsetWidth > document.getElementById("localshortcutcontainerdiv").style.width){
-                document.getElementById("localshortcutcontainerdiv").style.width = document.getElementById('qrcodecontainerdiv').offsetWidth + 'px';
-            }
-
-            syncCountdownToDatabase(parameterstring);
+          const initial = lastSerializedConfig === null;
+          const changed = !initial && lastSerializedConfig !== parameterstring;
+          lastSerializedConfig = parameterstring;
+          const origin = window.CountdownDataSourceOrigin;
+          // Normalize the renderer defaults in memory, never in the original link.
+          if (initial) window.CountdownDataSource = parameterstring;
+          const preview = location.origin + location.pathname + parameterstring + (countdownIsCard ? '' : '&cardmode=true');
+          updatePreviewIframe(preview);
+          if (!countdownIsCard) {
+              if (origin === 'legacy' && changed && legacyEditRequested) {
+                  // Actual customization forks the legacy configuration. Merely
+                  // opening Options or rendering defaults must not create a row.
+                  window.CountdownDataSourceOrigin = 'draft';
+                  window.MinutehandDraftToken = lifecycle.makeToken();
+              }
+              if (window.CountdownDataSourceOrigin === 'draft') {
+                  window.CountdownDataSource = parameterstring;
+                  persistDraft(parameterstring);
+                  if (window.MinutehandSessionUser && (initial || changed)) syncCountdownToDatabase(parameterstring);
+              } else if (origin === 'db' && changed && window.userEditorStatus === true) {
+                  window.CountdownDataSource = parameterstring;
+                  syncCountdownToDatabase(parameterstring);
+              }
+              legacyEditRequested = false;
+              refreshSharingUI();
+              updateSaveButtonText();
           }
-          else if (window.CountdownDataSourceOrigin == "testing"){
-            var testingrefresh = window.location.protocol + "//" + window.location.host + window.location.pathname;
-            window.history.replaceState({path: testingrefresh}, '', testingrefresh);
-            document.getElementById("linkinput").value = testingrefresh; //refresh the link
-            document.getElementById("linkinput-info").value = testingrefresh; //refresh the info pane link
-            const previewIframe = document.getElementById("previewiframe");
-            document.querySelector('.preview-label').style.display = "none";
-            previewIframe.style.background = "center / contain no-repeat url('Backgrounds/loginpreview.png')";
-            document.getElementById("loginpromptcard").style.display = "flex";
-            document.getElementById("sharingcenter").style.display = "none";
-            document.getElementById("locallinkinput").value = "https://michaeldors.com/mcacountdown/betatimer";
-            if(document.getElementById('qrcodecontainerdiv').offsetWidth > document.getElementById("localshortcutcontainerdiv").style.width){
-                document.getElementById("localshortcutcontainerdiv").style.width = document.getElementById('qrcodecontainerdiv').offsetWidth + 'px';
-            }
-          }
-          makeQR(); //refresh the QR code
-          
+
           // Initialize title position based on current clock font size
           const clockElement = document.getElementById("clock");
           if (clockElement) {
@@ -1694,7 +1633,12 @@ function initFloatingIcons() {
       }
       
       async function syncCountdownToDatabase(countdownData) {
-          if (countdownIsCard || window.CountdownSaveConflict) return;
+          if (countdownIsCard || window.CountdownSaveConflict ||
+              !window.MinutehandSessionUser ||
+              !['draft', 'db'].includes(window.CountdownDataSourceOrigin) ||
+              (window.CountdownDataSourceOrigin === 'db' && window.userEditorStatus !== true)) return;
+          saveState = 'saving';
+          updateSaveButtonText();
         console.log("uploading cd to db - init");
           pendingDatabaseSync = countdownData;
 
@@ -1731,9 +1675,9 @@ function initFloatingIcons() {
               
               // Use the same pattern as the auth listener setup
               const { data: { session } } = await window.supabaseClient.auth.getSession();
-              console.log("uploading cd to db - session result:", session);
+
               
-              if (!session) {
+              if (!session || session.user.id !== window.MinutehandSessionUser?.id) {
                   console.log("uploading cd to db - not logged in");
                   return; // Not logged in, skip sync
               }
@@ -1757,8 +1701,7 @@ function initFloatingIcons() {
                       }
                       // User has no permission
                       else {
-                          console.log("uploading cd to db - user has no permission to edit this countdown, skipping sync");
-                          return;
+                          throw new Error("No permission to edit this countdown");
                       }
                   } else {
                       // Fallback to database query if pre-fetched data not available
@@ -1783,8 +1726,7 @@ function initFloatingIcons() {
                       }
                       // User has no permission
                       else {
-                          console.log("uploading cd to db - user has no permission to edit this countdown, skipping sync");
-                          return;
+                          throw new Error("No permission to edit this countdown");
                       }
                   }
               } else {
@@ -1792,11 +1734,11 @@ function initFloatingIcons() {
                   console.log("uploading cd to db - new countdown, user can create");
               }
               
-              console.log("uploading cd to db " + countdownData);
+
               
               // Use existing ID if available, otherwise generate new one
               const isNewCountdown = !window.CountdownDataID;
-              const countdownId = window.CountdownDataID || generateShortId();
+              const countdownId = window.CountdownDataID || (window.MinutehandPendingID ||= generateShortId());
               console.log("uploading cd to db " + countdownId);
               
               // Update existing rows without overwriting ownership/collaborators.
@@ -1814,8 +1756,16 @@ function initFloatingIcons() {
                       })
                       .select('id, revision')
                       .single();
-                  error = result.error;
+                  error = result.error || (!result.data ? new Error('No saved countdown returned') : null);
                   savedRevision = result.data?.revision;
+                  // A retry after a lost insert response may find the same row.
+                  if (error?.code === '23505') {
+                      const existing = await window.supabaseClient.from('countdown').select('id, creator, revision, data')
+                          .eq('id', countdownId).maybeSingle();
+                      if (!existing.error && existing.data?.creator === user.id && existing.data.data === dataToSync) {
+                          error = null; savedRevision = existing.data.revision;
+                      } else { window.MinutehandPendingID = null; }
+                  }
               } else {
                   let update = window.supabaseClient.from('countdown').update({ data: dataToSync }).eq('id', countdownId);
                   if (Number.isInteger(window.CountdownRevision)) update = update.eq('revision', window.CountdownRevision);
@@ -1824,6 +1774,7 @@ function initFloatingIcons() {
                   savedRevision = result.data?.revision;
                   if (!error && !result.data) {
                       window.CountdownSaveConflict = true;
+                      saveState = "conflict";
                       pendingDatabaseSync = null;
                       clearTimeout(databaseSyncTimeout);
                       const notice = document.getElementById('countdown-save-conflict');
@@ -1834,6 +1785,7 @@ function initFloatingIcons() {
               }
                   
               if (error) {
+                  saveState = window.CountdownSaveConflict ? "conflict" : "error";
                   const notice = document.getElementById('countdown-save-conflict');
                   const message = document.getElementById('countdown-save-message');
                   const retry = document.getElementById('retry-countdown-save');
@@ -1848,18 +1800,28 @@ function initFloatingIcons() {
                   if (saveNotice) saveNotice.hidden = true;
                   window.CountdownRevision = savedRevision;
                   if (isNewCountdown) {
+                      if (window.MinutehandSessionUser?.id !== user.id) { saveState = 'error'; return; }
                       window.CountdownDataID = countdownId;
+                      window.CountdownDataSourceOrigin = 'db';
+                      window.userEditorStatus = true;
+                      lifecycle.clearDraft(window.MinutehandDraftToken);
+                      window.MinutehandDraftToken = null;
+                      history.replaceState(null, '', lifecycle.savedURL(countdownId));
+                      refreshSharingUI();
                       window.gearIconUpdated = false;
                       updateGearIconForUser();
                   }
+                  saveState = 'idle';
                   document.dispatchEvent(new CustomEvent('countdown-saved', { detail: { created: isNewCountdown } }));
                   console.log('[syncCountdownToDatabase] Countdown synced to database');
                   lastDatabaseSync = Date.now();
               }
           } catch (error) {
+              saveState = 'error';
               console.error('[syncCountdownToDatabase] Error during database sync:', error);
           } finally {
               databaseSyncInFlight = false;
+              if (saveState === "saving" && pendingDatabaseSync === null) saveState = "error";
 
               if (pendingDatabaseSync !== null) {
                   isInCooldown = true;
@@ -1872,6 +1834,8 @@ function initFloatingIcons() {
               } else {
                   isInCooldown = false;
               }
+              if (pendingDatabaseSync !== null && saveState !== "conflict") saveState = "saving";
+              updateSaveButtonText();
           }
       }
   
@@ -2014,9 +1978,7 @@ function initFloatingIcons() {
                       }
                       document.getElementById("body").style.overflowY = 'hidden'; //don't allow scrolling
                       document.body.scrollTop = document.documentElement.scrollTop = 0; //once again scroll to top for good measure
-                  if(document.getElementById('savedash').innerHTML == '<i class="fa-solid fa-star"></i> Update'){
-                  showToast('Some changes have not been saved to Dashboard', 'save');	
-                  }
+
                   if ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) || getParameterFromSource("atc") !== "none") {
                     document.documentElement.style.setProperty('--titlergba', 'rgba(0,0,0,0)');
                     document.documentElement.style.setProperty('--titleforegroundcolor', 'rgba(255,255,255,1)');
@@ -2897,16 +2859,13 @@ function contrast(){ //increase contrast set or remove cookie
   
   
       //Link copy buttom
-      function copyinputtextlink() {
-          let linkinputfield = document.getElementById("linkinput"); //Get the value of the link input box
-          navigator.clipboard.writeText(linkinputfield.value); //Save that value to clipboard
+      async function copyinputtextlink() {
+          const url = savedLink();
+          if (!url) return;
+          try { await navigator.clipboard.writeText(url); showToast('Shareable link copied', 'success'); }
+          catch { showToast('Could not copy the link', 'error'); }
       }
-
-      //Info pane link copy button
-      function copyinputtextlinkInfo() {
-          let linkinputfield = document.getElementById("linkinput-info"); //Get the value of the info pane link input box
-          navigator.clipboard.writeText(linkinputfield.value); //Save that value to clipboard
-      }
+      function copyinputtextlinkInfo() { return copyinputtextlink(); }
 
       //Local Shortcut copy buttom
       function copyinputtextlocalshortcutlink() {
@@ -3059,6 +3018,7 @@ function contrast(){ //increase contrast set or remove cookie
   
   
       function makeQR() {
+          if (!savedLink()) return;
           const qrcodeElement = document.getElementById("qrcode");
           const qrcodeInfoElement = document.getElementById("qrcode-info");
           
@@ -3151,9 +3111,11 @@ function contrast(){ //increase contrast set or remove cookie
   
       //Shareable QR Code download
       function downloadQR() {
+          if (!savedLink()) return;
           var imageContainer = document.getElementById('qrcode');
           var imageElement = imageContainer.querySelector('img');
   
+          if (!imageElement) return;
           var imageData = imageElement.src;
   
           var downloadLink = document.createElement('a');
@@ -3451,9 +3413,9 @@ function contrast(){ //increase contrast set or remove cookie
       }
 
           function schedule_updateURL() {
-              const encoded = schedule_encodeSchedule();
-              history.replaceState(null, '', `?schedule=${encoded}`);
-          SetCountDowngeneral();
+              schedule_isInitialized = true;
+              legacyEditRequested = true;
+              SetCountDowngeneral();
           }
   
       function schedule_resettimeinputs(){
@@ -3472,20 +3434,18 @@ function contrast(){ //increase contrast set or remove cookie
         }
   
           function schedule_resetAll(){
-              history.replaceState(null, '', `?schedule=null`);
               schedule_events = [];
               schedule_exceptions = {};
+              schedule_isInitialized = true;
               schedule_resetForm();
-              schedule_loadScheduleFromURL();
               schedule_updateEventList();
               schedule_updateExceptionList();
+              legacyEditRequested = true;
               SetCountDowngeneral();
           }
   
           function schedule_loadScheduleFromURL() {
-              // Prefer a just-edited URL value; database source data is the fallback
-              // used on the initial ?id= load.
-              const encodedSchedule = parameter('schedule') || getParameterFromSource('schedule');
+              const encodedSchedule = getParameterFromSource('schedule');
               console.log("[schedule_loadScheduleFromURL] Loading schedule:", encodedSchedule);
               
               if (encodedSchedule && encodedSchedule !== "null") {
@@ -4588,91 +4548,6 @@ function contrast(){ //increase contrast set or remove cookie
       document.getElementById('playerContainer').appendChild(audio);
   }
   
-  function savetodash() {
-      if (viewerPreviewActive) return;
-      const url = window.location.href; // Get the current page URL
-      const urlObj = new URL(url);
-      const title = urlObj.searchParams.get('title');
-  
-      // Check if there's a title
-      if (!title) {
-          showToast('Please add a title before saving to Dashboard', 'error');
-          return;
-      }
-  
-      // Get the existing links from localStorage
-      const savedLinks = localStorage.getItem("dashboardsaved");
-      let links = savedLinks ? JSON.parse(savedLinks) : [];
-  
-      // Check if a countdown with the same title already exists
-      const existingIndex = links.findIndex(link => {
-          const linkUrl = new URL(link.url);
-          const linkTitle = linkUrl.searchParams.get('title') || '';
-          return linkTitle.toLowerCase() === title.toLowerCase();
-      });
-  
-      // If this is a new countdown and we already have 8 saved
-      //if (existingIndex === -1 && links.length >= 8) {
-      //    showToast('Your Dashboard is full, remove a Countdown to save this', 'error');
-      //    return;
-      //}
-  
-      // If found, update the existing countdown, otherwise add a new one
-      if (existingIndex !== -1) {
-          links[existingIndex] = { url, title };
-          console.log('[savetodash] Updated existing countdown:', title);
-      } else {
-          links.push({ url, title });
-          console.log('[savetodash] Added new countdown:', title);
-      }
-  
-      // Save the updated links back to localStorage
-      localStorage.setItem('dashboardsaved', JSON.stringify(links));
-      
-      // Also save deleted items tracking to maintain sync state
-      const deletedItemsList = JSON.parse(localStorage.getItem("dashboard_deleted_items") || "[]");
-      localStorage.setItem('dashboard_deleted_items', JSON.stringify(deletedItemsList));
-  
-      // Trigger cloud sync if user is authenticated
-      syncToCloud(links);
-  
-      updateSaveButtonText();
-      showToast('Your Countdown was saved to Dashboard', 'success');
-      SetCountDowngeneral();
-  }
-
-  async function syncToCloud(links) {
-    try {
-        // Check if user is authenticated
-        const { data } = await window.supabaseClient.auth.getUser();
-        if (!data?.user) {
-            console.log('[savetodash] User not authenticated, skipping cloud sync');
-            return;
-        }
-        
-        console.log('[savetodash] Syncing to cloud for user:', data.user.id);
-        
-        // Save to cloud
-        const { error } = await window.supabaseClient
-            .from('user_dashboards')
-            .upsert({
-                user_id: data.user.id,
-                dashboard_data: links,
-                updated_at: new Date().toISOString()
-            }, { onConflict: ['user_id'] });
-            
-        if (error) {
-            console.error('[savetodash] Cloud sync failed:', error.message);
-            showToast('Saved locally, but cloud sync failed', 'error');
-        } else {
-            console.log('[savetodash] Cloud sync successful');
-        }
-    } catch (error) {
-        console.error('[savetodash] Error during cloud sync:', error);
-        showToast('Saved locally, but cloud sync failed', 'error');
-    }
-}
-  
   function magictitle(){
       if(getParameterFromSource("schedule") !== "null" && getParameterFromSource("schedule")){
           document.getElementById("countdowntitle").value = "Schedule";
@@ -4770,7 +4645,11 @@ function contrast(){ //increase contrast set or remove cookie
           }
     if ((event.ctrlKey || event.metaKey) && event.key === 's') {
         event.preventDefault(); // Prevent the default save action
-        savetodash();
+        if (saveState === 'error' || (window.CountdownDataSourceOrigin === 'draft' && window.MinutehandSessionUser)) {
+            syncCountdownToDatabase(window.CountdownDataSource);
+        } else if (window.CountdownDataSourceOrigin === 'draft') {
+            const url = signInForCountdown(); if (url) location.href = url;
+        }
         return;
     }
           input += event.key;
@@ -5484,7 +5363,7 @@ async function logoutUser() {
 
 async function isUserEditor() {
     try {
-        if (parameter('id')) {
+        if (window.CountdownDataID) {
             // Check if user is authenticated
             if (typeof window.supabaseClient === "undefined" || !window.supabaseClient.auth) {
                 return false;
@@ -5824,6 +5703,20 @@ function setupAuthListener() {
         // Set up auth state change listener
         window.supabaseClient.auth.onAuthStateChange((event, session) => {
             setTimeout(async () => {
+            const previousUser = window.MinutehandSessionUser?.id;
+            window.MinutehandSessionUser = session?.user || null;
+            if (previousUser && previousUser !== window.MinutehandSessionUser?.id) {
+                clearTimeout(databaseSyncTimeout);
+                pendingDatabaseSync = null;
+                if (saveState === 'saving') saveState = 'error';
+            }
+            if (previousUser !== window.MinutehandSessionUser?.id) {
+                refreshPins();
+                if (lifecycleReady && session?.user && window.CountdownDataSourceOrigin === 'draft') {
+                    syncCountdownToDatabase(window.CountdownDataSource);
+                }
+            }
+            updateSaveButtonText();
             if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
                 // Create/update user in database
                 const user = session.user;
@@ -5891,3 +5784,24 @@ if (typeof window !== "undefined" && !window.authListenerSetup) {
         setupAuthListener();
     }
 }
+
+// Only begin persistence after the first complete render. In particular a
+// legacy link's normalized defaults must never count as a user edit.
+document.addEventListener('data-ready', () => {
+    if (lifecycleReady) return;
+    lifecycleReady = true;
+    if (window.CountdownDataID) updateCountdownAccessUI();
+    SetCountDowngeneral();
+    refreshPins();
+    if (!countdownIsCard) {
+        window.addEventListener('focus', refreshPins);
+        const markConfigEdit = event => {
+            if (event.target.closest('#autopilotpopup, #autopilotpopupmobile, #countdowntitle, #cdtitlesettings, .datepicker, #audioLink, #progressdatepicker, #confettiEmojiPicker, #colorPickersContainer, .colorpicker-actions, .bgbtnn, #fredoka, #poppins, #dmserif, #michroma, #defaultconfetti, #emojiconfetti, #snowconfetti, #noconfetti, #progressbottombar, #progressfullscreen, #progressnone, #magictitle, .options-title-row button, #tabs-box, #schedule-workspace, #optionsendingcontainer button, #optionsprogresscontainer button, #customizationoptions ~ button')) legacyEditRequested = true;
+        };
+        for (const event of ['input', 'change', 'click', 'mouseup', 'keydown', 'drop']) document.addEventListener(event, markConfigEdit, true);
+        // Capture text changes before reload/back, not only when the input blurs.
+        for (const [id, from] of [['countdowntitle', 'front'], ['cdtitlesettings', 'settings']]) {
+            document.getElementById(id).addEventListener('input', () => setcountdowntitle(from));
+        }
+    }
+});

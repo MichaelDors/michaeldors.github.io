@@ -38,6 +38,7 @@
     <meta property="og:site_name" content="Michael Dors" />
     <link rel="apple-touch-icon" href="Images/countdownhomescreen.png">
     <script src="supabaseclient.js"></script>
+    <script src="countdown-lifecycle.js?v=20261219-1"></script>
 </head>
 
 <body>
@@ -159,6 +160,9 @@
                 const destination = new URLSearchParams(location.search);
                 if (destination.get('id')) location.replace('betatimer.html?id=' + encodeURIComponent(destination.get('id')));
                 else if (destination.get('profile')) location.replace('profile.html?id=' + encodeURIComponent(destination.get('profile')));
+                else if (MinutehandLifecycle.draftToken(destination.get('draft')) || MinutehandLifecycle.draftToken(destination.get('resume'))) {
+                    location.replace(MinutehandLifecycle.authDestination(destination));
+                }
             }
         });
     }
@@ -270,43 +274,19 @@ async function saveLinksImmediate() {
 function removeLink(index, event) {
     event.stopPropagation();
     event.preventDefault();
-
-    const cards = document.querySelectorAll('.card');
-    const cardToDelete = cards[index];
-
-    // Add deletion animation
-    cardToDelete.classList.add('currentlybeingdeleted');
-
-    // Add shift animation to cards after the deleted one
-    cards.forEach((card, i) => {
-        if (i > index) {
-            // Update the card's index and remove button
-            card.setAttribute('data-index', i - 1);
-            const removeButton = card.querySelector('.remove-button');
-            removeButton.setAttribute('onclick', `removeLink(${i - 1}, event)`);
-
-            // Add shift class
-            card.classList.add('card-shift');
-        }
-    });
-
-    setTimeout(() => {
-        // Mark the item as deleted before removing it
-        const linkToDelete = links[index];
-        markAsDeleted(linkToDelete);
-        
-        // Remove the deleted card
-        cardToDelete.remove();
-        links.splice(index, 1);
-        
-        // Save to localStorage and force an immediate cloud sync for deletions
-        saveLinksImmediate();
-
-        // Remove shift class from remaining cards
-        document.querySelectorAll('.card-shift').forEach(card => {
-            card.classList.remove('card-shift');
-        });
-    }, 500);
+    const link = links[index];
+    if (!link) return;
+    const key = MinutehandLifecycle.pinKey(link);
+    const card = event.target.closest('.card');
+    const button = card?.querySelector('.remove-button');
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
+    card?.classList.add('currentlybeingdeleted');
+    setTimeout(async () => {
+        links.filter(item => MinutehandLifecycle.pinKey(item) === key).forEach(markAsDeleted);
+        links = links.filter(item => MinutehandLifecycle.pinKey(item) !== key);
+        await saveLinksImmediate();
+    }, 300);
 }
 
 function exportLinks() {
@@ -391,13 +371,41 @@ function renderLinks() {
         const remove = document.createElement('button'); remove.type = 'button';
         remove.className = 'remove-button fa-solid fa-thumbtack-slash';
         remove.setAttribute('aria-label', 'Unpin ' + link.title);
-        remove.addEventListener('click', event => removeLink(index, event));
+        remove.addEventListener('click', event => removeLink(Number(card.dataset.index), event));
         content.append(heading, remove); card.append(frame, content);
 
         card.addEventListener('mousedown', dragStart);
         linksContainer.appendChild(card);
     });
+    refreshPinnedTitles();
     console.log('[dashboard] renderLinks finished. cards rendered =', document.querySelectorAll('#linksContainer .card').length);
+}
+
+// Resolve titles from authorized database rows, not the title snapshot in a pin.
+let pinnedTitleGeneration = 0;
+async function refreshPinnedTitles() {
+    const version = ++pinnedTitleGeneration;
+    const ids = [...new Set(links.map(link => MinutehandLifecycle.pinKey(link))
+        .filter(key => key?.startsWith('id:')).map(key => key.slice(3)))];
+    if (!ids.length) return;
+    try {
+        const { data, error } = await supabaseClient.from('countdown').select('id, data').in('id', ids);
+        if (version !== pinnedTitleGeneration || error) return;
+        const rows = new Map((data || []).map(row => [row.id, row]));
+        for (const card of document.querySelectorAll('#linksContainer .card:not(.placeholder)')) {
+            const link = links[Number(card.dataset.index)];
+            if (!link) continue;
+            const key = MinutehandLifecycle.pinKey(link);
+            if (!key?.startsWith('id:')) continue;
+            const row = rows.get(key.slice(3));
+            const title = row ? extractTitleFromCountdown(row) : 'Countdown unavailable';
+            if (row) link.title = title;
+            card.querySelector('h3').textContent = title;
+            card.querySelector('iframe').title = title;
+            card.querySelector('.remove-button').setAttribute('aria-label', 'Unpin ' + title);
+        }
+        localStorage.setItem('dashboardsaved', JSON.stringify(links));
+    } catch { /* Leave cached labels while the database is temporarily unavailable. */ }
 }
 
 function resetall() { //remove all saved cookies
@@ -607,10 +615,10 @@ function cancelDrag() {
         }
 
         // Update links array and save
-        links = Array.from(document.querySelectorAll('.card')).map(card => {
+        links = Array.from(document.querySelectorAll('#linksContainer .card:not(.placeholder)')).map(card => {
             const url = decodeURIComponent(card.getAttribute('data-url'));
             return links.find(link => link.url === url);
-        });
+        }).filter(Boolean);
         saveLinks();
         updateCardIndices();
 
@@ -688,7 +696,7 @@ function drag(e) {
         foregroundTrash.style.top = '';
 
         // Only handle card positioning if not over trash
-        const cards = Array.from(document.querySelectorAll('.card:not(.placeholder)'));
+        const cards = Array.from(draggedElement.parentElement.querySelectorAll('.card:not(.placeholder)'));
         let targetCard = null;
         let targetIndex = startIndex;
 
@@ -759,10 +767,18 @@ function dragEnd(e) {
             draggedRect.top < trashRect.bottom) {
 
             // Get the index of the card and remove it
-            const index = parseInt(draggedElement.getAttribute('data-index'));
-            links.splice(index, 1);
-            saveLinks();
-            renderLinks();
+            if (draggedElement.dataset.countdownId) {
+                const id = draggedElement.dataset.countdownId, title = draggedElement.dataset.countdownTitle;
+                cancelDrag();
+                showDeleteConfirmation(id, title);
+            } else {
+                const index = Number(draggedElement.dataset.index);
+                markAsDeleted(links[index]);
+                links.splice(index, 1);
+                placeholder?.remove(); placeholder = null;
+                saveLinks();
+                renderLinks();
+            }
         } else {
             // Clean up drag-related states and elements
             draggedElement.style.position = '';
@@ -780,7 +796,7 @@ function dragEnd(e) {
 
             // Update the links array based on the new order
             const newLinks = [];
-            document.querySelectorAll('.card').forEach((card, index) => {
+            document.querySelectorAll('#linksContainer .card:not(.placeholder)').forEach((card, index) => {
                 const url = decodeURIComponent(card.getAttribute('data-url'));
                 const link = links.find(link => link.url === url);
                 if (link) {
@@ -822,10 +838,10 @@ function dragEnd(e) {
 }
 
 function updateCardIndices() {
-    document.querySelectorAll('.card').forEach((card, index) => {
+    document.querySelectorAll('#linksContainer .card:not(.placeholder)').forEach((card, index) => {
         card.setAttribute('data-index', index);
         const removeButton = card.querySelector('.remove-button');
-        removeButton.setAttribute('onclick', `removeLink(${index}, event)`);
+        // The click listener reads card.dataset.index after a reorder.
     });
 }
 
@@ -1035,7 +1051,7 @@ function setCountdownCache(userId, cacheData) {
 }
 
 function updateCountdownCache(userId, countdowns) {
-    const cache = getCountdownCache(userId);
+    const cache = {};
     countdowns.forEach(row => {
         if (row.id) {
             const title = extractTitleFromCountdown(row);
@@ -1355,14 +1371,16 @@ async function confirmDeleteCountdown() {
         }
         
         // Delete from database (RLS will prevent if user is not owner)
-        const { error } = await supabaseClient
+        const { data: deletedRow, error } = await supabaseClient
             .from('countdown')
             .delete()
-            .eq('id', countdownId);
+            .eq('id', countdownId)
+            .select('id')
+            .maybeSingle();
         
-        if (error) {
+        if (error || !deletedRow) {
             console.error('[delete] Error deleting countdown:', error);
-            showToast('Failed to delete countdown: ' + error.message, 'error');
+            showToast('Failed to delete countdown: ' + (error?.message || 'Countdown no longer available'), 'error');
             closeDeleteConfirmation();
             return;
         }
@@ -1380,6 +1398,14 @@ async function confirmDeleteCountdown() {
         showToast(`Countdown "${countdownTitle}" deleted successfully`, 'success');
         closeDeleteConfirmation();
         
+        // Removing a record also removes the owner's bookmark, if one exists.
+        const deletedKey = 'id:' + countdownId;
+        const matchingPins = links.filter(link => MinutehandLifecycle.pinKey(link) === deletedKey);
+        if (matchingPins.length) {
+            matchingPins.forEach(markAsDeleted);
+            links = links.filter(link => MinutehandLifecycle.pinKey(link) !== deletedKey);
+            await saveLinksImmediate();
+        }
         // Reload the countdowns to reflect the deletion
         await loadUserCountdowns(user.id);
         
@@ -1492,64 +1518,14 @@ supabaseClient.auth.onAuthStateChange((_event, session) => {
 
 // Function to merge local and cloud dashboard data
 function mergeDashboardData(localLinks, cloudLinks) {
-    const mergedMap = new Map();
-    
-    // Helper function to create a unique key for a countdown
-    const getCountdownKey = (link) => {
-        // Use URL as the primary identifier, but also consider title for uniqueness
-        return `${link.url}|${link.title}`;
-    };
-    
-    // Helper function to check if a link should be included (not deleted)
-    const isNotDeleted = (link) => {
-        const key = getCountdownKey(link);
-        return !deletedItems.has(key);
-    };
-    
-    console.log('[dashboard] Starting merge process...');
-    console.log('[dashboard] Local links count:', localLinks.length);
-    console.log('[dashboard] Cloud links count:', cloudLinks.length);
-    console.log('[dashboard] Deleted items count:', deletedItems.size);
-    
-    // Process local links first (they take precedence for conflicts)
-    localLinks.forEach(link => {
-        if (isNotDeleted(link)) {
-            const key = getCountdownKey(link);
-            mergedMap.set(key, link);
-            console.log('[dashboard] Added local link:', link.title);
-        } else {
-            console.log('[dashboard] Skipped deleted local link:', link.title);
-        }
-    });
-    
-    // Process cloud links, only adding if not already present and not deleted
-    cloudLinks.forEach(link => {
-        if (isNotDeleted(link)) {
-            const key = getCountdownKey(link);
-            if (!mergedMap.has(key)) {
-                mergedMap.set(key, link);
-                console.log('[dashboard] Added cloud link:', link.title);
-            } else {
-                console.log('[dashboard] Skipped duplicate cloud link:', link.title);
-            }
-        } else {
-            console.log('[dashboard] Skipped deleted cloud link:', link.title);
-        }
-    });
-    
-    const result = Array.from(mergedMap.values());
-    console.log('[dashboard] Merge complete. Total links:', result.length);
-    return result;
+    return MinutehandLifecycle.mergePins(localLinks, cloudLinks, deletedItems);
 }
 
-// Function to mark an item as deleted
 function markAsDeleted(link) {
-    const key = `${link.url}|${link.title}`;
-    deletedItems.add(key);
-    // Save deleted items to localStorage
+    if (!link) return;
+    deletedItems.add(MinutehandLifecycle.pinKey(link));
+    deletedItems.add(MinutehandLifecycle.oldPinKey(link));
     localStorage.setItem('dashboard_deleted_items', JSON.stringify(Array.from(deletedItems)));
-    console.log('[dashboard] Marked as deleted:', link.title, 'Key:', key);
-    console.log('[dashboard] Total deleted items:', deletedItems.size);
 }
 
 // Function to clear deleted items (useful for testing or if user wants to restore)

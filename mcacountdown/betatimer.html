@@ -25,7 +25,7 @@
     <script src="Dependencies/confetti.js"></script>
     <script src="Dependencies/qrcode.min.js"></script>
 
-	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261127-1"/>
+	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261219-1"/>
     <link rel="stylesheet" href="responsive.css?v=20261026-1">
     <link rel="stylesheet" href="countdown-info.css?v=20260930-1">
     <style id="animationHandler"></style>
@@ -45,8 +45,9 @@
     <script src="settings-layout.js?v=20260929-1" defer></script>
     <script src="countdown-info.js?v=20260930-1" defer></script>
     <link rel="stylesheet" href="social.css?v=20261026-1">
-    <script src="social.js?v=20261026-1" defer></script>
-    <script src="init.js?v=20261127-1" defer></script>
+    <script src="social.js?v=20261219-1" defer></script>
+    <script src="countdown-lifecycle.js?v=20261219-1" defer></script>
+    <script src="init.js?v=20261219-1" defer></script>
     
 </head>
 
@@ -345,8 +346,8 @@
         </div>
         </aside>
           <div class="save-bar visible" id="saveBar">
-            <span class="save-text" id="savetext"></span>
-            <a role="button" tabindex="0" title="Save to Countdown Dashboard" id="savedash" class="savedash" style="margin-top:0px" onclick="savetodash();" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"><i class="fa-solid fa-star"></i> Save</a>
+            <span class="save-text" id="savetext" role="status" aria-live="polite">Loading countdown…</span>
+            <button type="button" id="savedash" class="savedash" onclick="footerAction(this)" disabled>Loading…</button>
         </div>
         <div id="settingsmainpane">
             <header class="settings-mobile-toolbar">
@@ -407,14 +408,13 @@
                     <i id="magictitle" title="Timekeeper will automatically select a title for your Countdown" class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
                 </button>
                 </div>
-                <h2 class="textelement" style="font-family: 'Dosis';" id="linkoptions">
-                    Sharing
-                </h2>
-
-                <div id="sharingcenter">
+                <section class="sharing-settings social-surface" aria-labelledby="sharingoptions" data-social-status>
+                    <h2 id="sharingoptions">Sharing &amp; editors</h2>
+                    <p id="sharing-placeholder" role="status">Sharing becomes available when your countdown is saved.</p>
+                <div id="sharingcenter" hidden>
                 <div class="options-control-row">
-                <input id="linkinput" class="input" aria-label="Shareable countdown link"/>
-                <button type="button" class="settings-icon-button" aria-label="Copy countdown link" onclick="copyinputtextlink(); showToast('Shareable link copied', 'success');">
+                <input id="linkinput" class="input" aria-label="Shareable countdown link" readonly/>
+                <button type="button" class="settings-icon-button" id="sharing-copy" aria-label="Copy countdown link" onclick="copyinputtextlink();">
                     <i class="fa fa-clone" aria-hidden="true"></i>
                 </button>
                 </div>
@@ -434,38 +434,24 @@
                 </p>
             </div>
 
-                <div class="shareeventcard" id="loginpromptcard">
-                  <div class="share-pfp-stack" style="cursor:default; pointer-events: none; user-select: none;">
-                    <div class="share-pfp"><img src="https://picsum.photos/600" alt=""></div>
-                    <div class="share-pfp"><img src="https://picsum.photos/500" alt=""></div>
-                    <div class="share-pfp"><img src="https://picsum.photos/400" alt=""></div>
-                    <div class="share-pfp"><img src="https://picsum.photos/300" alt=""></div>
-                    <div class="share-pfp"><img src="https://picsum.photos/200" alt=""></div>
-                  </div>
-                  <div class="share-card-title">Log in to save and share your Countdown</div>
-                  <a class="blackbtn" href="https://michaeldors.com/mcacountdown/auth">
-                    Log in or Sign up
-                  </a>
-                </div>
-
                 <a onclick="openPersonalSettings();" href="#localshortcutcontainerdiv" id="localshortcutcontainerdivtooltip" class="localshortcutcontainerdivtooltip aintext" style="border-radius: 2000px; background: #00df52; margin-bottom:30px; color: black; padding-left:15px; padding-right: 15px; min-width:fit-content; max-width:75%;">
                     <p style="color:black;" class="texttip">
                         View your personal shortcut <i class="fa-solid fa-chevron-right"></i>
                     </p>
                 </a>
-                <section class="sharing-settings social-surface" aria-labelledby="sharingoptions" data-social-status>
-                    <h2 id="sharingoptions">Sharing &amp; editors</h2>
+                <div id="sharing-controls" hidden>
                     <fieldset id="sharing-fields" disabled><label for="countdown-visibility">Who can see this countdown?</label>
                         <select id="countdown-visibility" aria-describedby="visibility-help"><option value="0">Private</option><option value="1" selected>Unlisted</option><option value="2">Public</option></select>
                         <p id="visibility-help" class="social-meta"></p>
                     </fieldset>
-                    <div class="social-actions"><button type="button" id="sharing-copy" class="social-button">Copy countdown link</button><button type="button" id="sharing-retry" class="social-button social-secondary">Refresh</button><a href="profile.html" data-my-profile class="social-button social-secondary">My profile</a></div>
+                    <div class="social-actions"><button type="button" id="sharing-retry" class="social-button social-secondary">Refresh</button><a href="profile.html" data-my-profile class="social-button social-secondary">My profile</a></div>
                     <p id="sharing-status" role="status" aria-live="polite">Loading sharing…</p>
                     <h3>Editors</h3><div id="countdown-editors"></div>
                     <form id="invite-editor-form" hidden><label for="editor-person">Invite a mutual follower</label><select id="editor-person" required></select><p id="editor-help" class="social-meta"></p><button id="invite-editor-button" class="social-button" type="submit">Send invitation</button></form>
+                </div>
                     <div id="countdown-save-conflict" class="social-conflict" role="alert" hidden><p id="countdown-save-message">Another editor saved changes, or your access changed. Your edits have not been saved. Copy them before reloading the saved version.</p><button id="retry-countdown-save" class="social-button" type="button" hidden onclick="syncCountdownToDatabase(window.CountdownDataSource);">Retry save</button> <button id="copy-conflicted-countdown" class="social-button" type="button">Copy my changes</button> <button class="social-button social-secondary" type="button" onclick="window.onbeforeunload=null; location.reload();">Reload saved version</button></div>
                 </section>
-                <section class="countdown-info-editor" aria-labelledby="countdowninfooptions">
+                <section class="countdown-info-editor" id="countdown-info-editor-section" aria-labelledby="countdowninfooptions" hidden>
                     <h2 id="countdowninfooptions">Viewer information</h2>
                     <p class="texttip" id="countdown-info-help">Add optional text, a website URL, or an address for anyone who can view this countdown. Only share details you want viewers to see.</p>
                     <form id="countdown-info-form" aria-describedby="countdown-info-help" novalidate>
@@ -781,10 +767,14 @@
                 <button id="countdown-info-viewer-retry" type="button">Try again</button>
             </div>
 
-            <div id="sharingcenter-info">
+            <div class="info-pin-bar" id="info-pin-bar">
+                <span id="info-pin-text" role="status" aria-live="polite"></span>
+                <button id="info-pin-button" type="button" class="savedash" onclick="footerAction(this)" disabled>Loading…</button>
+            </div>
+            <div id="sharingcenter-info" hidden>
                 <p>Link</p>
                 <input id="linkinput-info" class="input" aria-label="Shareable countdown link" readonly style="margin-bottom:10px; margin-left:7px;"/>
-                <button type="button" aria-label="Copy countdown link" style="background:transparent; border:none; cursor:pointer" onclick="copyinputtextlinkInfo(); showToast('Shareable link copied', 'success');">
+                <button type="button" aria-label="Copy countdown link" style="background:transparent; border:none; cursor:pointer" onclick="copyinputtextlinkInfo();">
                     <i class="fa fa-clone" aria-hidden="true" style="transform:scale(1.75); padding-left:10px;"></i>
                 </button>
                 <p>QR Code</p>
