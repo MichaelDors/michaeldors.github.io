@@ -2946,6 +2946,7 @@ backdrop-filter: blur(12px);
         display: flex;
         gap: 6px;
         opacity: 0;
+        pointer-events: none;
         transform: translateY(-3px);
         transition: opacity 0.14s ease, transform 0.14s ease;
     }
@@ -2953,6 +2954,7 @@ backdrop-filter: blur(12px);
     .schedule-calendar-event:hover .schedule-calendar-event-actions,
     .schedule-calendar-event:focus-within .schedule-calendar-event-actions {
         opacity: 1;
+        pointer-events: auto;
         transform: translateY(0);
     }
 
@@ -2997,10 +2999,6 @@ backdrop-filter: blur(12px);
         font-size: 12px;
         line-height: 1.05;
         max-width: calc(100% - 4px);
-    }
-
-    .schedule-calendar-event.is-micro .schedule-calendar-event-actions {
-        display: none;
     }
 
     .schedule-calendar-day-add .schedule-calendar-day-header {
@@ -3236,8 +3234,7 @@ backdrop-filter: blur(12px);
         min-height: 50px;
     }
 
-    #schedule-addOrUpdateEventBtn,
-    #addtoexceptionbutton {
+    .schedule-form-actions button:not([hidden]) {
         box-sizing: border-box;
         display: inline-flex;
         align-items: center;
@@ -3272,7 +3269,8 @@ backdrop-filter: blur(12px);
         box-shadow: inset 0 1.54px 0 rgba(255, 255, 255, 0.3);
     }
 
-    #addtoexceptionbutton {
+    #addtoexceptionbutton,
+    #schedule-deleteEventBtn {
         padding: 0 12px;
         color: color-mix(in srgb, var(--mainforegroundcolor) 80%, transparent);
         border: var(--cardborder);
@@ -3283,7 +3281,8 @@ backdrop-filter: blur(12px);
         font-weight: 600;
     }
 
-    #addtoexceptionbutton:hover {
+    #addtoexceptionbutton:hover,
+    #schedule-deleteEventBtn:hover {
         color: var(--mainforegroundcolor);
         background: color-mix(in srgb, var(--mainforegroundcolor) 9%, transparent);
         filter: none;
@@ -3575,7 +3574,8 @@ backdrop-filter: blur(12px);
         transition: filter 0.12s ease, z-index 0s;
     }
 
-    .schedule-calendar-event:hover {
+    .schedule-calendar-event:hover,
+    .schedule-calendar-event:focus-within {
         z-index: 3;
         transform: none;
         filter: brightness(1.12);
@@ -3618,11 +3618,13 @@ backdrop-filter: blur(12px);
     }
 
     .schedule-calendar-event-action {
-        width: 21px;
-        height: 21px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
         border: 0;
         background: rgba(16, 12, 22, 0.7);
         font-size: 9px;
+        cursor: pointer;
     }
 
     .schedule-calendar-event.is-compact .schedule-calendar-event-title,
@@ -3677,8 +3679,7 @@ backdrop-filter: blur(12px);
             flex-direction: column;
         }
 
-        #schedule-addOrUpdateEventBtn,
-        #addtoexceptionbutton {
+        .schedule-form-actions button {
             width: 100%;
         }
 

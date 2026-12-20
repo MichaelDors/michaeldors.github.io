@@ -3475,6 +3475,7 @@ function contrast(){ //increase contrast set or remove cookie
               history.replaceState(null, '', `?schedule=null`);
               schedule_events = [];
               schedule_exceptions = {};
+              schedule_resetForm();
               schedule_loadScheduleFromURL();
               schedule_updateEventList();
               schedule_updateExceptionList();
@@ -3661,6 +3662,7 @@ function contrast(){ //increase contrast set or remove cookie
             schedule_events.sort((a, b) => a.startTime.localeCompare(b.startTime));
             
             console.log('Updating UI...');
+            schedule_resetForm();
             schedule_updateEventList();
             schedule_updateExceptionList();
             schedule_updateURL();
@@ -4056,6 +4058,11 @@ function contrast(){ //increase contrast set or remove cookie
                   return;
               }
 
+              document.getElementById('schedule-deleteEventBtn').hidden = !schedule_editingEvent;
+              document.getElementById('editscheduletag').innerHTML = schedule_editingEvent
+                  ? '<i class="fa-solid fa-pencil" aria-hidden="true"></i> Edit event'
+                  : '<i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Add an event';
+
               if (editorTarget) {
                   const isOverride = schedule_editingExceptionDay !== null;
                   editorTarget.classList.toggle('is-override', isOverride);
@@ -4113,7 +4120,9 @@ function contrast(){ //increase contrast set or remove cookie
               schedule_updateAddButtonText();
               schedule_updateDayColumnHighlights();
               document.getElementById('addtoexceptionbutton').style.display = "none";
-              document.getElementById("schedule-eventTitle").scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const heading = document.getElementById('editscheduletag');
+              heading.focus({ preventScroll: true });
+              heading.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
 
           function selectexceptiontoaddevent(){
@@ -4129,22 +4138,21 @@ function contrast(){ //increase contrast set or remove cookie
           }
   
           function schedule_removeEvent(index, isException = false, day = null) {
-              if (isException) {
-                  schedule_exceptions[day].splice(index, 1);
-                  if (schedule_exceptions[day].length === 0) {
-                      delete schedule_exceptions[day];
-                  }
-              } else {
-                  schedule_events.splice(index, 1);
+              const targetDay = isException ? String(day) : null;
+              const events = targetDay === null ? schedule_events : schedule_exceptions[targetDay];
+              const removedEvent = events?.[index];
+              if (!removedEvent) return;
+
+              // An empty override keeps this day free until the override itself is removed.
+              events.splice(index, 1);
+              if (removedEvent === schedule_editingEvent && schedule_editingExceptionDay === targetDay) {
+                  schedule_resetForm(true);
               }
-              if (isException && !schedule_exceptions[day] && String(schedule_editingExceptionDay) === String(day)) {
-                  schedule_resetForm();
-              }
-              schedule_updateEventList();
-              schedule_updateExceptionList();
+              schedule_renderWeekCalendar();
               schedule_updateURL();
               schedule_updateScheduleViewer();
-
+              const targetLabel = isException ? `${schedule_getDayName(day)} override` : 'regular schedule';
+              showToast(`Event deleted from the ${targetLabel}`, 'success');
           }
   
           function schedule_addExceptionDay(day = null) {
@@ -4198,8 +4206,8 @@ function contrast(){ //increase contrast set or remove cookie
                       <div class="schedule-calendar-event-time">${schedule_formatTime(event.startTime)} - ${schedule_formatTime(event.endTime)}</div>
                       <div class="schedule-calendar-event-title">${event.title}</div>
                       <div class="schedule-calendar-event-actions">
-                          <a href="#" class="schedule-calendar-event-action" onclick="event.preventDefault(); event.stopPropagation(); ${editAction}; return false;"><i class="fa-solid fa-pencil"></i></a>
-                          <a href="#" class="schedule-calendar-event-action warning" onclick="event.preventDefault(); event.stopPropagation(); ${removeAction}; return false;"><i class="fa-solid fa-trash"></i></a>
+                          <button type="button" class="schedule-calendar-event-action" aria-label="Edit event" title="Edit event" onclick="event.stopPropagation(); ${editAction}"><i class="fa-solid fa-pencil" aria-hidden="true"></i></button>
+                          <button type="button" class="schedule-calendar-event-action warning" aria-label="Delete event" title="Delete event" onclick="event.stopPropagation(); ${removeAction}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
                       </div>
                   </div>
               `;
@@ -4506,6 +4514,12 @@ function contrast(){ //increase contrast set or remove cookie
           if (scheduleAddOrUpdateButton) {
               scheduleAddOrUpdateButton.addEventListener('click', schedule_addOrUpdateEvent);
           }
+          document.getElementById('schedule-deleteEventBtn').addEventListener('click', () => {
+              const day = schedule_editingExceptionDay;
+              const events = day === null ? schedule_events : schedule_exceptions[day];
+              schedule_removeEvent(events?.indexOf(schedule_editingEvent) ?? -1, day !== null, day);
+              document.getElementById('editscheduletag').focus({ preventScroll: true });
+          });
           schedule_updateAddButtonText();
           schedule_updateDayColumnHighlights();
   

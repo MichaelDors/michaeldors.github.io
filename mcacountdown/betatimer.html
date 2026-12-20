@@ -25,7 +25,7 @@
     <script src="Dependencies/confetti.js"></script>
     <script src="Dependencies/qrcode.min.js"></script>
 
-	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261026-1"/>
+	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261127-1"/>
     <link rel="stylesheet" href="responsive.css?v=20261026-1">
     <link rel="stylesheet" href="countdown-info.css?v=20260930-1">
     <style id="animationHandler"></style>
@@ -46,7 +46,7 @@
     <script src="countdown-info.js?v=20260930-1" defer></script>
     <link rel="stylesheet" href="social.css?v=20261026-1">
     <script src="social.js?v=20261026-1" defer></script>
-    <script src="init.js?v=20261026-3" defer></script>
+    <script src="init.js?v=20261127-1" defer></script>
     
 </head>
 
@@ -587,7 +587,7 @@
                         <div class="schedule-event-composer" aria-labelledby="editscheduletag">
                             <div class="schedule-event-composer-heading">
                                 <div>
-                                    <h2 id="editscheduletag"><i class="fa-solid fa-calendar-plus"></i> Add an event</h2>
+                                    <h2 id="editscheduletag" tabindex="-1"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Add an event</h2>
                                     <p class="schedule-event-composer-copy">Choose a time below or enter the details here.</p>
                                 </div>
                                 <span class="schedule-editor-target" id="schedule-editorTarget"><i class="fa-solid fa-layer-group"></i> Regular schedule</span>
@@ -607,6 +607,7 @@
                                 </div>
                                 <div class="schedule-form-actions">
                                     <button type="button" id="schedule-addOrUpdateEventBtn"><i class="fa-solid fa-plus"></i> Add event</button>
+                                    <button type="button" id="schedule-deleteEventBtn" hidden><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete event</button>
                                     <button type="button" id="addtoexceptionbutton" onclick="selectexceptiontoaddevent();"><i class="fa-solid fa-calendar-day"></i> Choose override</button>
                                 </div>
                             </div>
