@@ -1461,6 +1461,81 @@ function initFloatingIcons() {
           document.cookie = name + '=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
       }
 
+      const digitSwitch = document.getElementById('shapeshift');
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let morphDigits = !!getCookie('shapeshift');
+
+      function syncDigitSwitch() {
+          digitSwitch.classList.toggle('enabled', morphDigits);
+          digitSwitch.classList.toggle('disabled', !morphDigits);
+          digitSwitch.setAttribute('aria-checked', String(morphDigits));
+      }
+      syncDigitSwitch();
+      digitSwitch.addEventListener('click', () => {
+          morphDigits = !morphDigits;
+          if (morphDigits) setCookie('shapeshift', '1', 365);
+          else eraseCookie('shapeshift');
+          syncDigitSwitch();
+          finishDigitMorphs();
+      });
+      reduceMotion.addEventListener('change', finishDigitMorphs);
+
+      function finishDigitMorphs() {
+          for (const row of document.querySelectorAll('.morphing-time')) {
+              row.replaceWith(row.textContent);
+          }
+      }
+
+      function renderTime(clock, value) {
+          const next = String(value);
+          const previous = clock.textContent;
+          if (previous === next) return;
+          // Keep a single text run when the unit layout changes or motion is off.
+          if (!morphDigits || reduceMotion.matches || document.hidden || enablecardmode === "1" ||
+              !Element.prototype.animate || previous.replace(/\d/g, '#') !== next.replace(/\d/g, '#')) {
+              clock.textContent = next;
+              return;
+          }
+
+          const row = document.createElement('span');
+          row.className = 'morphing-time';
+          const transitions = [];
+          for (let i = 0; i < next.length; i++) {
+              if (previous[i] === next[i]) {
+                  row.append(next[i]);
+                  continue;
+              }
+              const cell = document.createElement('span');
+              cell.style.display = 'inline-block';
+              cell.style.position = 'relative';
+              cell.style.filter = 'url("' + location.href.split('#')[0] + '#digit-threshold") blur(0.45px)';
+              const outgoing = document.createElement('span');
+              const incoming = document.createElement('span');
+              outgoing.style.position = 'absolute';
+              outgoing.style.left = '50%';
+              outgoing.style.transform = 'translateX(-50%)';
+              incoming.style.display = 'block';
+              // Generated content keeps textContent equal to the current time throughout.
+              outgoing.setAttribute('aria-hidden', 'true');
+              outgoing.dataset.digit = previous[i];
+              incoming.textContent = next[i];
+              cell.append(outgoing, incoming);
+              row.append(cell);
+              const frames = [
+                  { filter: 'blur(0em)', opacity: 1 },
+                  { filter: 'blur(0.045em)', opacity: 0.83 },
+                  { filter: 'blur(0.14em)', opacity: 0 }
+              ];
+              const timing = { duration: 480, easing: 'ease-in-out', fill: 'both' };
+              outgoing.animate(frames, timing);
+              transitions.push(incoming.animate(frames, { ...timing, direction: 'reverse' }).finished);
+          }
+          clock.replaceChildren(row);
+          Promise.allSettled(transitions).then(() => {
+              if (row.parentNode === clock) clock.textContent = next;
+          });
+      }
+
       const includeDropdown = document.getElementById('includeDropdown');
       const includeButton = includeDropdown.querySelector('.dropdown-button');
       const includeMenu = document.getElementById('includeMenu');
@@ -2237,10 +2312,10 @@ function initFloatingIcons() {
           //only include
           if (getCookie("day")) {
             if(days == 1){
-                document.getElementById("clock").innerHTML = days + " day"; //no calc, just use days
+                renderTime(document.getElementById("clock"), days + " day"); //no calc, just use days
             }
             else{
-                document.getElementById("clock").innerHTML = days + " days"; //no calc, just use days
+                renderTime(document.getElementById("clock"), days + " days"); //no calc, just use days
             }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';
@@ -2250,9 +2325,9 @@ function initFloatingIcons() {
           else if (getCookie("hour")) {
               var hourcount = Math.floor(distance / 3600000); //figure out how many hours in that many milliseconds
               if(hourcount == 1){
-                  document.getElementById("clock").innerHTML = hourcount + " hour";
+                  renderTime(document.getElementById("clock"), hourcount + " hour");
               } else {
-                  document.getElementById("clock").innerHTML = hourcount + " hours";
+                  renderTime(document.getElementById("clock"), hourcount + " hours");
               }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';
@@ -2262,9 +2337,9 @@ function initFloatingIcons() {
           else if (getCookie("minute")) {
               var minutecount = Math.floor(distance / 60000); //milliseconds converted to days
               if(minutecount == 1){
-                  document.getElementById("clock").innerHTML = minutecount + " minute";
+                  renderTime(document.getElementById("clock"), minutecount + " minute");
               } else {
-                  document.getElementById("clock").innerHTML = minutecount + " minutes";
+                  renderTime(document.getElementById("clock"), minutecount + " minutes");
               }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';
@@ -2274,9 +2349,9 @@ function initFloatingIcons() {
           else if (getCookie("second")) {
               var secondcount = Math.floor(distance / 1000); //milliseconds converted to seconds
               if(secondcount == 1){
-                  document.getElementById("clock").innerHTML = secondcount + " second";
+                  renderTime(document.getElementById("clock"), secondcount + " second");
               } else {
-                  document.getElementById("clock").innerHTML = secondcount + " seconds";
+                  renderTime(document.getElementById("clock"), secondcount + " seconds");
               }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';
@@ -2297,9 +2372,9 @@ function initFloatingIcons() {
           else if (getCookie("week")) {
               var weekcount = Math.floor(days / 7); //days / seven, weeks
               if(weekcount == 1){
-                  document.getElementById("clock").innerHTML = weekcount + " week";
+                  renderTime(document.getElementById("clock"), weekcount + " week");
               } else {
-                  document.getElementById("clock").innerHTML = weekcount + " weeks";
+                  renderTime(document.getElementById("clock"), weekcount + " weeks");
               }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';
@@ -2308,28 +2383,28 @@ function initFloatingIcons() {
           }
           else if (getCookie("lcdu")) { //label countdown units
               if (days > 0) {
-                  document.getElementById("clock").innerHTML = days + "d " + hours + "h " + minutes + "m " + seconds + "s "; //same as title, change the text as needed depending on what's left
+                  renderTime(document.getElementById("clock"), days + "d " + hours + "h " + minutes + "m " + seconds + "s "); //same as title, change the text as needed depending on what's left
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '75px';
                       updateTitlePosition(75);
                   }
               }
               else if (hours > 0) {
-                  document.getElementById("clock").innerHTML = hours + "h " + minutes + "m " + seconds + "s "; //only for hours, no more days
+                  renderTime(document.getElementById("clock"), hours + "h " + minutes + "m " + seconds + "s "); //only for hours, no more days
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '100px';
                       updateTitlePosition(100);
                   }
               }
               else if (minutes > 0) {
-                  document.getElementById("clock").innerHTML = minutes + "m " + seconds + "s "; //only for minutes no more hours
+                  renderTime(document.getElementById("clock"), minutes + "m " + seconds + "s "); //only for minutes no more hours
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '150px';
                       updateTitlePosition(150);
                   }
               }
               else {
-                  document.getElementById("clock").innerHTML = seconds + "s"; //just seconds
+                  renderTime(document.getElementById("clock"), seconds + "s"); //just seconds
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '175px';
                       updateTitlePosition(175);
@@ -2338,28 +2413,28 @@ function initFloatingIcons() {
           }
           else { //not labeling or only including
               if (days > 0) {
-                  document.getElementById("clock").innerHTML =  formatZeroesofNumber(days) + ":" +  formatZeroesofNumber(hours) + ":" +  formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds); //same as labeled just without labels
+                  renderTime(document.getElementById("clock"), formatZeroesofNumber(days) + ":" +  formatZeroesofNumber(hours) + ":" +  formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds)); //same as labeled just without labels
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '75px';
                       updateTitlePosition(75);
                   }
               }
               else if (hours > 0) {
-                  document.getElementById("clock").innerHTML =  formatZeroesofNumber(hours) + ":" +  formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds); //only for hours no more days
+                  renderTime(document.getElementById("clock"), formatZeroesofNumber(hours) + ":" +  formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds)); //only for hours no more days
                   if(enablecardmode == "0"){   
                       document.getElementById("clock").style.fontSize = '100px';
                       updateTitlePosition(100);
                   }
               }
               else if (minutes > 0) {
-                  document.getElementById("clock").innerHTML =  formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds); //only for minutes no more hours
+                  renderTime(document.getElementById("clock"), formatZeroesofNumber(minutes) + ":" +  formatZeroesofNumber(seconds)); //only for minutes no more hours
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '150px';
                       updateTitlePosition(150);
                   }
               }
               else {
-                  document.getElementById("clock").innerHTML = seconds;
+                  renderTime(document.getElementById("clock"), seconds);
                   if(enablecardmode == "0"){
                       document.getElementById("clock").style.fontSize = '175px'; //just seconds
                       updateTitlePosition(175);
@@ -4352,9 +4427,9 @@ function contrast(){ //increase contrast set or remove cookie
                       const minutesUntilStart = Math.floor(timeUntilStart / 60000);
                       const secondsUntilStart = Math.floor((timeUntilStart % 60000) / 1000);
                       if (!getCookie("lcdu")) {
-                          document.getElementById('schedule-timeRemaining').textContent = `${minutesUntilStart}:${secondsUntilStart.toString().padStart(2, '0')}`;
+                          renderTime(document.getElementById('schedule-timeRemaining'), `${minutesUntilStart}:${secondsUntilStart.toString().padStart(2, '0')}`);
                       }else{
-                          document.getElementById('schedule-timeRemaining').textContent = `${minutesUntilStart}m ${secondsUntilStart.toString().padStart(2, '0')}s`;
+                          renderTime(document.getElementById('schedule-timeRemaining'), `${minutesUntilStart}m ${secondsUntilStart.toString().padStart(2, '0')}s`);
                       }
                       document.getElementById('schedule-remainingText').textContent = 'starting';
                       document.getElementById('schedule-progress').style.width = '0%';
@@ -4385,9 +4460,9 @@ function contrast(){ //increase contrast set or remove cookie
                       const minutes = Math.floor(remainingTime / 60000);
                       const seconds = Math.floor((remainingTime % 60000) / 1000);
                       if (!getCookie("lcdu")) {
-                          document.getElementById('schedule-timeRemaining').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                          renderTime(document.getElementById('schedule-timeRemaining'), `${minutes}:${seconds.toString().padStart(2, '0')}`);
                       } else{
-                          document.getElementById('schedule-timeRemaining').textContent = `${minutes}m ${seconds.toString().padStart(2, '0')}s`;
+                          renderTime(document.getElementById('schedule-timeRemaining'), `${minutes}m ${seconds.toString().padStart(2, '0')}s`);
                       }
                       document.getElementById('schedule-remainingText').textContent = 'remaining';
               if(Math.round(remainingTime/60000) > 1){
@@ -4468,9 +4543,9 @@ function contrast(){ //increase contrast set or remove cookie
                 document.title = document.getElementById("countdowntitle").value + " Starting Soon";
             
               if (!getCookie("lcdu")) {
-                  document.getElementById('schedule-timeRemaining').textContent = `${hoursUntilStart}:${minutesUntilStart.toString().padStart(2, '0')}:${secondsUntilStart.toString().padStart(2, '0')}`;
+                  renderTime(document.getElementById('schedule-timeRemaining'), `${hoursUntilStart}:${minutesUntilStart.toString().padStart(2, '0')}:${secondsUntilStart.toString().padStart(2, '0')}`);
               }else{
-                  document.getElementById('schedule-timeRemaining').textContent = `${hoursUntilStart}h ${minutesUntilStart.toString().padStart(2, '0')}m ${secondsUntilStart.toString().padStart(2, '0')}s`;
+                  renderTime(document.getElementById('schedule-timeRemaining'), `${hoursUntilStart}h ${minutesUntilStart.toString().padStart(2, '0')}m ${secondsUntilStart.toString().padStart(2, '0')}s`);
               }
               document.getElementById('schedule-remainingText').textContent = 'starting';
               document.getElementById('schedule-progress').style.width = '0%';

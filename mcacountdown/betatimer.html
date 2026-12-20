@@ -25,7 +25,7 @@
     <script src="Dependencies/confetti.js"></script>
     <script src="Dependencies/qrcode.min.js"></script>
 
-	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261219-1"/>
+	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261220-3"/>
     <link rel="stylesheet" href="responsive.css?v=20261220-2">
     <link rel="stylesheet" href="countdown-info.css?v=20260930-1">
     <style id="animationHandler"></style>
@@ -47,12 +47,22 @@
     <link rel="stylesheet" href="social.css?v=20261220-2">
     <script src="social.js?v=20261220-2" defer></script>
     <script src="countdown-lifecycle.js?v=20261219-1" defer></script>
-    <script src="init.js?v=20261220-2" defer></script>
+    <script src="init.js?v=20261220-3" defer></script>
     
 </head>
 
 <body id="body">
     <input onblur="setcountdowntitle('front');" id="countdowntitle" title="Update or add this Countdown's title" type="text" />
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <filter id="digit-threshold" x="-50%" y="-25%" width="200%" height="150%">
+                <feColorMatrix type="matrix" values="1 0 0 0 0
+                                                     0 1 0 0 0
+                                                     0 0 1 0 0
+                                                     0 0 0 24 -10"/>
+            </filter>
+        </defs>
+    </svg>
     <p id="clock" class="clock"></p>
 
 
@@ -263,6 +273,13 @@
                         <i class="fa-solid fa-tag"></i> Label Time Units
                     </h2>
                     <a  style="float:right" id="lcdu" class="disabled toggle" onclick="lcdu();"></a>
+            </div>
+            <div class="settingsline">
+                <h2 class="textelement" style="font-family: 'Dosis'; float:left;">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Shapeshift Digits
+                </h2>
+                <button type="button" id="shapeshift" class="disabled toggle" style="float:right;border:0"
+                    role="switch" aria-label="Shapeshift Digits" aria-checked="false"></button>
             </div>
             <br>
             <br>

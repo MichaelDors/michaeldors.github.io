@@ -4602,3 +4602,7 @@ filter: blur(40px);
     #saveBar .save-text { font-size: 14px; max-width: min(52vw, 290px); }
     #saveBar .savedash { font-size: 16px; margin-left: 8px; padding: 12px; }
 }
+
+.morphing-time [data-digit]::before {
+    content: attr(data-digit);
+}

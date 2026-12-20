@@ -1,0 +1,74 @@
+/* Shared by the homepage, About and Projects. */
+:root {
+  --btn-sheen: rgba(255, 255, 255, 0.05);
+  --btn-inner-top: rgba(255, 255, 255, 0.3);
+  --btn-inner-glow: rgba(255, 255, 255, 0.3);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --btn-sheen: rgba(255, 255, 255, 0.35);
+    --btn-inner-top: rgba(255, 255, 255, 0.6);
+    --btn-inner-glow: rgba(255, 255, 255, 0.35);
+  }
+}
+
+/* Base button */
+.btn {
+  border: none;
+  border-radius: 6rem;
+  padding: 0.6rem 1.1rem;
+  cursor: pointer;
+  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: all 0.5s ease;
+  text-decoration: none;
+  color: #ffffff;
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6rem;
+  background: linear-gradient(to bottom right, var(--btn-sheen), transparent);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  z-index: 100;
+}
+
+.btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6rem;
+  pointer-events: none;
+  z-index: 100;
+  box-shadow:
+    inset 0 1.54px 0 var(--btn-inner-top),
+    inset 0 0 18px var(--btn-inner-glow);
+}
+
+.btn.primary {
+  background: var(--brand-color);
+  border: 1px solid var(--brand-color);
+}
+
+.btn.primary:hover {
+  background: color-mix(in srgb, var(--brand-color) 90%, white);
+  transform: translateY(-1px);
+}
+
+.btn.primary:active {
+  transform: translateY(0);
+}
+
+.btn:disabled,
+.btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
