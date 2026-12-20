@@ -1177,7 +1177,7 @@ class ConfettiManager {
 
             if (window.MinutehandCreationType === 'schedule' && !countdownIsCard) {
                 settings(() => {
-                    window.MinutehandSettings?.navigateTo(document.querySelector('.schedule-event-composer'));
+                    window.MinutehandSettings?.navigateTo(document.getElementById('scheduleoptions'));
                     document.getElementById('schedule-eventTitle').focus({ preventScroll: true });
                 });
             }
@@ -4066,6 +4066,9 @@ function contrast(){ //increase contrast set or remove cookie
               if (editorTarget) {
                   const isOverride = schedule_editingExceptionDay !== null;
                   editorTarget.classList.toggle('is-override', isOverride);
+                  document.querySelector('.schedule-event-composer-copy').textContent = isOverride
+                      ? 'Changes apply only to this day.'
+                      : 'Events repeat on days without an override.';
                   editorTarget.innerHTML = isOverride
                       ? `<i class="fa-solid fa-calendar-day"></i> ${schedule_getDayName(schedule_editingExceptionDay)} override`
                       : '<i class="fa-solid fa-layer-group"></i> Regular schedule';
@@ -4194,15 +4197,18 @@ function contrast(){ //increase contrast set or remove cookie
                 showToast(schedule_getDayName(day) + ' exception deleted', 'success');
           }
 
+          const schedule_eventTones = ['#7522dc', '#006ab3', '#007965', '#b53679'];
+
           function schedule_renderEventCard(event, editAction, removeAction) {
               const startMinutes = schedule_parseTimeToMinutes(event.startTime);
+              const tone = schedule_eventTones[Math.floor(startMinutes / 60) % schedule_eventTones.length];
               const endMinutes = Math.max(schedule_parseTimeToMinutes(event.endTime), startMinutes + 15);
               const top = (startMinutes / 60) * schedule_hourHeight;
               const height = Math.max(((endMinutes - startMinutes) / 60) * schedule_hourHeight, 44);
-              const sizeClass = height < 58 ? ' is-micro' : height < 88 ? ' is-compact' : '';
+              const sizeClass = height < 52 ? ' is-micro' : height < 88 ? ' is-compact' : '';
 
               return `
-                  <div class="schedule-calendar-event${sizeClass}" style="top:${top}px; height:${height}px;" onclick="${editAction}">
+                  <div class="schedule-calendar-event${sizeClass}" style="top:${top}px; height:${height}px; --event-tone:${tone};" onclick="${editAction}">
                       <div class="schedule-calendar-event-time">${schedule_formatTime(event.startTime)} - ${schedule_formatTime(event.endTime)}</div>
                       <div class="schedule-calendar-event-title">${event.title}</div>
                       <div class="schedule-calendar-event-actions">
@@ -4274,6 +4280,19 @@ function contrast(){ //increase contrast set or remove cookie
                   return;
               }
 
+              // Set the starting hour once, when the editor actually becomes visible.
+              const viewport = dayColumns.closest('.schedule-calendar-viewport');
+              if (!viewport.dataset.initialized) {
+                  viewport.dataset.initialized = 'true';
+                  const observer = new ResizeObserver(() => {
+                      if (!viewport.clientHeight) return;
+                      observer.disconnect();
+                      const events = [...schedule_events, ...Object.values(schedule_exceptions).flat()];
+                      const first = events.length ? Math.min(...events.map(e => schedule_parseTimeToMinutes(e.startTime))) : 480;
+                      viewport.scrollTop = Math.max(0, first / 60 - 1) * schedule_hourHeight - 10;
+                  });
+                  observer.observe(viewport);
+              }
               dayColumns.innerHTML = '';
 
               schedule_dayNames.forEach((dayName, dayIndex) => {
@@ -4283,11 +4302,12 @@ function contrast(){ //increase contrast set or remove cookie
                   const dayCard = document.createElement('section');
                   dayCard.className = `schedule-calendar-day ${hasOverride ? 'schedule-calendar-day-exception' : 'schedule-calendar-day-regular'}`;
                   dayCard.dataset.dayKey = day;
+                  if (dayIndex === new Date().getDay()) dayCard.setAttribute('aria-current', 'date');
                   dayCard.innerHTML = `
                       <div class="schedule-calendar-day-header">
                           <div class="schedule-calendar-day-heading">
-                              <h2>${dayName}</h2>
-                              <p class="schedule-calendar-day-kicker">${hasOverride ? 'Override' : 'Regular'}</p>
+                              <h2 aria-label="${dayName}">${dayName.slice(0, 3)}<span class="schedule-day-suffix">${dayName.slice(3)}</span></h2>
+                              <p class="schedule-calendar-day-kicker">${hasOverride ? 'Override' : ''}</p>
                           </div>
                           ${hasOverride
                               ? `<button type="button" class="schedule-calendar-day-header-action" title="Remove ${dayName} override" aria-label="Remove ${dayName} override" onclick="event.preventDefault(); schedule_removeExceptionDay('${day}');"><i class="fa-solid fa-rotate-left"></i></button>`

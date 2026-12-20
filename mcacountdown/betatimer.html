@@ -26,7 +26,7 @@
     <script src="Dependencies/qrcode.min.js"></script>
 
 	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261127-1"/>
-    <link rel="stylesheet" href="responsive.css?v=20261026-1">
+    <link rel="stylesheet" href="responsive.css?v=20261220-2">
     <link rel="stylesheet" href="countdown-info.css?v=20260930-1">
     <style id="animationHandler"></style>
 
@@ -44,9 +44,9 @@
     <script src="color-pickers.js?v=20260929-1" defer></script>
     <script src="settings-layout.js?v=20260929-1" defer></script>
     <script src="countdown-info.js?v=20260930-1" defer></script>
-    <link rel="stylesheet" href="social.css?v=20261026-1">
-    <script src="social.js?v=20261026-1" defer></script>
-    <script src="init.js?v=20261127-1" defer></script>
+    <link rel="stylesheet" href="social.css?v=20261220-2">
+    <script src="social.js?v=20261220-1" defer></script>
+    <script src="init.js?v=20261220-1" defer></script>
     
 </head>
 
@@ -454,9 +454,9 @@
                     </p>
                 </a>
                 <section class="sharing-settings social-surface" aria-labelledby="sharingoptions" data-social-status>
-                    <h2 id="sharingoptions">Sharing &amp; editors</h2>
+                    <h2 id="sharingoptions"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Sharing &amp; editors</h2>
                     <fieldset id="sharing-fields" disabled><label for="countdown-visibility">Who can see this countdown?</label>
-                        <select id="countdown-visibility" aria-describedby="visibility-help"><option value="0">Private</option><option value="1" selected>Unlisted</option><option value="2">Public</option></select>
+                        <div class="visibility-picker"><i aria-hidden="true" class="fa-solid fa-link"></i><select id="countdown-visibility" aria-describedby="visibility-help"><option value="0">Private</option><option value="1" selected>Unlisted</option><option value="2">Public</option></select></div>
                         <p id="visibility-help" class="social-meta"></p>
                     </fieldset>
                     <div class="social-actions"><button type="button" id="sharing-copy" class="social-button">Copy countdown link</button><button type="button" id="sharing-retry" class="social-button social-secondary">Refresh</button><a href="profile.html" data-my-profile class="social-button social-secondary">My profile</a></div>
@@ -573,22 +573,17 @@
 
                 <div class="schedule-editor">
                     <div class="schedule-container">
-                        <div id="scheduleimportcontainer" class="schedule-import-panel">
-                            <p class="schedule-import-heading"><i class="fa-solid fa-calendar" aria-hidden="true"></i> Import your schedule</p>
-                            <p class="schedule-import-copy">Import an exported calendar, or add events below.</p>
-                            <a class="sharebutton" onclick="importICSFile();"><i class="fa-solid fa-calendar-week"></i> Import Calendar</a>
-                            <a href="http://gpt.dors.fyi/" target="_blank" class="sharebutton"><i class="fa-solid fa-comment"></i> Schedule GPT</a>
-                            <br>
-                            <a style="color: white; font-family:'Dosis'; margin-top:10px; margin-bottom:10px;" href="docs#export-cal-to-schedule" target="_blank" rel="noopener noreferrer" class="aintext"><i class="fa-solid fa-circle-info"></i> How To Export</a>
-                        </div>
-                        <!--<div id="scheduleimportcontainer" style="border-radius: 20px; background: #3ab6ff; margin-bottom:125px; color: black; padding:20px; min-width:fit-content; max-width: 75%;">
-                            <a class="betabutton"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Schedule with Gemini</a>
-                        </div>-->
+                        <details id="scheduleimportcontainer" class="schedule-import-panel">
+                            <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import a schedule</summary>
+                            <button type="button" class="sharebutton" onclick="importICSFile();"><i class="fa-solid fa-calendar-week"></i> Import Calendar</button>
+                            <a href="http://gpt.dors.fyi/" target="_blank" rel="noopener" class="sharebutton"><i class="fa-solid fa-comment"></i> Schedule GPT</a>
+                            <a href="docs#export-cal-to-schedule" target="_blank" rel="noopener noreferrer" class="aintext">How to export</a>
+                        </details>
                         <div class="schedule-event-composer" aria-labelledby="editscheduletag">
                             <div class="schedule-event-composer-heading">
                                 <div>
                                     <h2 id="editscheduletag" tabindex="-1"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Add an event</h2>
-                                    <p class="schedule-event-composer-copy">Choose a time below or enter the details here.</p>
+                                    <p class="schedule-event-composer-copy">Events repeat on days without an override.</p>
                                 </div>
                                 <span class="schedule-editor-target" id="schedule-editorTarget"><i class="fa-solid fa-layer-group"></i> Regular schedule</span>
                             </div>
@@ -618,7 +613,7 @@
                                 <div class="schedule-calendar-toolbar">
                                     <div>
                                         <h2><i class="fa-solid fa-calendar-week"></i> Weekly schedule</h2>
-                                        <p class="schedule-calendar-toolbar-text">Click an empty time to add an event. Use <i class="fa-solid fa-plus"></i> beside a day to give it a different schedule.</p>
+                                        <p class="schedule-calendar-toolbar-text">Pick a time to add an event. Use + to customize a day.</p>
                                     </div>
                                     <div class="schedule-calendar-toolbar-actions">
                                         <button type="button" class="schedule-calendar-toolbar-action" onclick="schedule_selectRegularDay();"><i class="fa-solid fa-layer-group"></i> Edit regular</button>

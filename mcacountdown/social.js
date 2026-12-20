@@ -51,9 +51,17 @@
         try { await navigator.clipboard.writeText(value); node.textContent = 'Copied'; }
         catch { throw new Error('Could not copy. Select and copy the link from the address bar.'); }
     }
-    function previewCard(row) {
+    function personLink(name, id) {
+        const node = link('', profileURL(id), 'social-identity');
+        const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+        const avatar = element('span', initials, 'social-initials');
+        avatar.setAttribute('aria-hidden', 'true');
+        node.append(avatar, element('span', name));
+        return node;
+    }
+    function previewCard(row, community = false) {
         const name = title(row);
-        const card = element('article', undefined, 'card profile-countdown');
+        const card = element('article', undefined, community ? 'community-preview profile-countdown' : 'card profile-countdown');
         const frame = element('iframe');
         frame.src = countdownURL(row.id) + '&cardmode=true';
         frame.title = name + ' preview';
@@ -75,12 +83,8 @@
         for (const row of rows) {
             if (previews) { container.append(previewCard(row)); continue; }
             const card = element('article', undefined, 'social-countdown');
-            const source = new URLSearchParams(String(row.data || '').replace(/^"|"$/g, '').replace(/^.*?\?/, ''));
-            const color = source.get('colorone');
-            if (/^[a-f\d]{6}$/i.test(color || '')) card.style.setProperty('--countdown-accent', '#' + color);
-            const schedule = source.get('schedule');
-            card.append(element('span', schedule && schedule !== 'null' ? 'SCHEDULE' : 'COUNTDOWN', 'social-eyebrow'));
-            card.append(link(title(row), countdownURL(row.id), 'social-countdown-title'));
+            // Dashboard drag and delete handlers reserve .card for owned countdowns.
+            card.append(previewCard(row, true));
             if (row.creator) card.append(link(row.name || 'View creator', profileURL(row.creator), 'social-byline'));
             if (popular) card.append(element('span', `${Number(row.recent_views).toLocaleString()} recent ${Number(row.recent_views) === 1 ? 'view' : 'views'}`, 'social-meta'));
             else if (row.visibility !== undefined) card.append(element('span', visibilityNames[row.visibility] || 'Unlisted', 'social-meta'));
@@ -131,7 +135,7 @@
                     for (const invitation of rows) {
                         const card = element('article', undefined, 'social-invitation');
                         card.dataset.socialStatus = '';
-                        card.append(element('h3', decode(invitation.title)), link(invitation.inviter_name, profileURL(invitation.inviter_id)), element('p', 'Invited you to edit · expires ' + new Date(invitation.expires_at).toLocaleDateString()));
+                        card.append(element('h3', decode(invitation.title)), personLink(invitation.inviter_name || 'Minutehand user', invitation.inviter_id), element('p', 'Invited you to edit · expires ' + new Date(invitation.expires_at).toLocaleDateString()));
                         const actions = element('div', undefined, 'social-actions');
                         for (const accept of [true, false]) actions.append(button(accept ? 'Accept invitation' : 'Decline', async () => {
                             await rpc('respond_countdown_invitation', { p_invitation_id: invitation.id, p_accept: accept });
@@ -271,7 +275,7 @@
     }
     function editorLine(person, label, removable, id) {
         const row = element('div', undefined, 'social-editor');
-        row.append(link(person.name || 'Minutehand user', profileURL(person.id)), element('span', label, 'social-meta'));
+        row.append(personLink(person.name || 'Minutehand user', person.id), element('span', label, 'social-meta'));
         if (removable) row.append(button(label === 'Invited' ? 'Cancel invitation' : 'Remove editor', async () => {
             await rpc('remove_countdown_editor', { p_countdown_id: id, p_user_id: person.id }); await loadTimer();
         }, true));

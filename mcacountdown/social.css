@@ -23,9 +23,6 @@
 .social-meta, .social-empty { opacity: .72; font-size: 16px; }
 .social-empty { margin: 12px 0; grid-column: 1 / -1; }
 .social-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr)); gap: 16px; }
-.social-countdown { --countdown-accent: #8426ff; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 24px; border-radius: 22px; background: var(--social-panel); border: 1px solid #8883; box-shadow: inset 0 3px 0 var(--countdown-accent); overflow-wrap: anywhere; }
-.social-countdown-title { font-size: 25px; font-weight: 700; line-height: 1.15; }
-.social-eyebrow { font-size: 11px; letter-spacing: .14em; font-weight: 700; opacity: .65; }
 .social-byline { font-size: 15px; }
 .social-invitation { padding: 22px; background: var(--social-panel); border: 1px solid #8883; border-radius: 22px; overflow-wrap: anywhere; }
 .social-invitation h3 { margin: 0 0 10px; font-size: 24px; }
@@ -50,7 +47,7 @@
 .sharing-settings form { margin: 22px 0; }
 .sharing-settings form .social-button { margin-top: 12px; }
 .social-editor { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid #8883; overflow-wrap: anywhere; }
-.social-editor a { flex: 1; min-width: 80px; }
+.social-editor a.social-identity { flex: 1 1 150px; }
 .social-editor button { font-size: 14px !important; }
 .social-conflict { margin: 16px; padding: 18px; border: 2px solid #d99b31; border-radius: 18px; background: var(--blurbackground, #fff); }
 .countdown-unavailable { position: fixed; z-index: 2147483647; inset: 0; background: #17141d; color: white; display: grid; align-content: center; justify-items: center; padding: 32px; text-align: center; font: 18px/1.5 system-ui, sans-serif; }
@@ -71,7 +68,6 @@
 .social-surface a:hover, .social-surface a:active { top: auto; box-shadow: none; }
 .social-surface a.social-button { padding: 10px 17px; border-radius: 999px; background: var(--social-panel); }
 .social-surface a.social-person { padding: 10px 16px; border-radius: 30px; }
-.social-surface a.social-countdown-title { font-weight: 700; }
 .social-surface a.social-button { background: #7821e2; color: white; }
 .social-surface a.social-button.social-secondary { background: var(--social-panel); color: inherit; }
 .social-surface p { font-family: inherit; font-weight: 500; }
@@ -109,4 +105,90 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .profile-countdown { transition: none; }
+}
+
+/* Dashboard dock anchors are fixed-size circles. Community links size to their text. */
+.social-surface a { width: auto; height: auto; min-width: 0; max-width: 100%; }
+.social-surface {
+    --social-glass: linear-gradient(120deg, #8426ff14, transparent 85%), var(--social-panel);
+    --social-rim: inset 0 2px 1px #ffffff38, 0 5px 18px #4110710d;
+}
+.social-surface h2, .social-invitation h3 {
+    font-family: 'Fredoka One', sans-serif;
+    font-weight: 400;
+}
+.social-surface h2 i { color: #953aff; margin-right: 6px; }
+#invitations-heading i { color: #149be8; }
+#popular-heading i { color: #ff9300; }
+#people-heading i { color: #f74d81; }
+.social-surface :is(input, select) {
+    background: linear-gradient(110deg, transparent, #8426ff12), var(--mainbgcolor, #fff);
+    border: 1px solid #9856ed50;
+    border-radius: 16px;
+    box-shadow: inset 0 2px 5px #33005614, 0 1px 1px #ffffff42;
+    font-size: 18px;
+}
+.social-surface .social-button, .social-surface a.social-button {
+    background: linear-gradient(#ffffff20, transparent 75%), #7620e8;
+    box-shadow: inset 0 2px 1px #ffffff42, 0 4px #50149e;
+    border-radius: 16px;
+    font: 400 16px/1.25 'Fredoka One', sans-serif;
+}
+.social-surface .social-button.social-secondary {
+    background: var(--social-glass);
+    color: inherit;
+    box-shadow: inset 0 2px 1px #ffffff42, 0 3px #74539440;
+    font: 600 16px 'Dosis', sans-serif;
+}
+.social-surface .social-button:not(:disabled):hover { filter: brightness(1.08); }
+.social-surface .social-button:not(:disabled):active { transform: translateY(3px); box-shadow: none; }
+.social-actions { gap: 14px; }
+.sharing-settings, .social-invitation, .social-editor, .social-surface a.social-person {
+    background: var(--social-glass);
+    box-shadow: var(--social-rim);
+    border: 1px solid #a46ce344;
+    backdrop-filter: blur(18px);
+}
+.sharing-settings { box-sizing: border-box; width: calc(100% - 32px); margin: 32px auto; padding: clamp(16px, 3vw, 32px); }
+.sharing-settings label { font-size: 18px; }
+.sharing-settings h3 { border-top: 1px solid #9764d140; padding-top: 18px; margin-bottom: 12px; font-size: 23px; }
+.sharing-settings p { margin: 10px 0; font-size: 16px; }
+#sharing-status { margin: 20px 0; }
+.visibility-picker { position: relative; }
+.visibility-picker i { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #9742fa; }
+.visibility-picker:has(option[value="2"]:checked) i::before { content: "\f0ac"; color: #009967; }
+.visibility-picker:has(option[value="0"]:checked) i::before { content: "\f023"; color: #ef8412; }
+#countdown-visibility { padding-left: 46px; }
+.social-editor { padding: 12px; border-radius: 18px; margin-bottom: 10px; }
+.social-surface a.social-identity { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; }
+.social-initials {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    color: white;
+    font: 15px 'Fredoka One', sans-serif;
+    background: linear-gradient(140deg, #ffffff30, transparent 75%), #7421dc;
+    box-shadow: inset 0 2px 2px #ffffff66, 0 3px 8px #5c0fc329;
+}
+.social-countdown { min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.social-countdown .social-byline { font-size: 17px; }
+.community-preview .card-content { padding: 12px 16px; }
+.community-preview h3 { top: auto; transform: none; }
+.social-invitation { padding: 20px; }
+.social-invitation p { margin: 12px 0 18px; }
+.social-invitation .social-actions { gap: 10px; }
+.social-invitation .social-button { padding-inline: 11px; }
+.social-grid { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 24px; }
+.social-search { align-items: center; flex-wrap: wrap; }
+@media (min-width: 800px) {
+    .social-surface:has(> .social-section) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
+    .social-section { margin: 0; min-width: 0; }
+    .social-section:nth-child(n+3), #social-status { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .social-surface .social-button { transition: transform .12s ease, filter .14s ease, box-shadow .12s ease; }
+    .community-preview:hover { transform: translateY(-3px); }
 }

@@ -1,5 +1,5 @@
 /* Shared live preview cards for the dashboard and public profiles. */
-.card {
+:is(.card, .community-preview) {
     background: var(--blurbackground);
     backdrop-filter: blur(25px);
     -webkit-backdrop-filter: blur(25px);
@@ -26,7 +26,7 @@
     inset 0 -1.3px 0 rgba(0, 0, 0, 0.1);
 }
 
-.card::after {
+:is(.card, .community-preview)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -37,7 +37,7 @@
   z-index:10000000;
 }
 
-.card::before {
+:is(.card, .community-preview)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -60,7 +60,7 @@
     align-items: flex-start;
 }
 
-.card h3 {
+:is(.card, .community-preview) h3 {
     top:50%;
     transform:translateY(-45%);
     position: relative;
@@ -71,7 +71,7 @@
     overflow:hidden;
 }
 
-.card iframe {
+:is(.card, .community-preview) iframe {
     width: 100%;
     height: 150px;
     border: none;
