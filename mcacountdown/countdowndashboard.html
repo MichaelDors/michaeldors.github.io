@@ -137,15 +137,13 @@
     <div id="toast-container"></div>
 
     <!-- Delete Confirmation Modal -->
-    <div id="deleteConfirmationModal" class="delete-modal" style="display: none;" onclick="if(event.target === this) closeDeleteConfirmation();">
+    <div id="deleteConfirmationModal" role="dialog" aria-labelledby="deleteQuestion" class="delete-modal" style="display: none;" onclick="if(event.target === this) closeDeleteConfirmation();">
         <div class="delete-modal-content" onclick="event.stopPropagation();">
-            <h2><i class="fa-solid fa-triangle-exclamation" style="color: #ff5353;"></i> Delete Countdown</h2>
-            <p>This action is permanent andcannot be undone.</p>
-            <p style="font-weight: bold; margin: 20px 0;">To confirm, please type <span id="deleteModalTitle" style="color: #8426ff; font-size: 18px; font-weight: bold;"></span>:</p>
-            <input type="text" id="deleteConfirmationInput" placeholder="Type the countdown title here" style="width: 100%; padding: 10px; margin: 10px 0; border-radius: 8px; border: 2px solid var(--cardborder); background: var(--blurbackground); color: var(--mainforegroundcolor); font-family: 'Dosis', sans-serif; font-size: 16px;">
+            <h2 id="deleteQuestion">Delete <span id="deleteModalTitle" style="overflow-wrap: anywhere;"></span>?</h2>
+            <p>This can’t be undone.</p>
             <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
-                <button onclick="closeDeleteConfirmation()" style="padding: 10px 20px; border-radius: 8px; border: none; background: var(--blurbackground); color: var(--mainforegroundcolor); cursor: pointer; font-family: 'Dosis', sans-serif; font-size: 16px;">Cancel</button>
-                <button id="deleteConfirmButton" onclick="confirmDeleteCountdown()" disabled style="padding: 10px 20px; border-radius: 8px; border: none; background: #ff5353; color: white; cursor: not-allowed; font-family: 'Dosis', sans-serif; font-size: 16px; opacity: 0.5;">Delete</button>
+                <button id="deleteCancelButton" onclick="closeDeleteConfirmation()" style="padding: 10px 20px; border-radius: 8px; border: none; background: var(--blurbackground); color: var(--mainforegroundcolor); cursor: pointer; font-family: 'Dosis', sans-serif; font-size: 16px;">Cancel</button>
+                <button id="deleteConfirmButton" onclick="confirmDeleteCountdown()" style="padding: 10px 20px; border-radius: 8px; border: none; background: #ff5353; color: white; cursor: pointer; font-family: 'Dosis', sans-serif; font-size: 16px;">Delete</button>
             </div>
         </div>
     </div>
@@ -958,7 +956,7 @@ document.addEventListener('drop', (event) => {
           // Use setTimeout to ensure the banner is fully rendered
           setTimeout(() => {
               const toastHeight = toast.offsetHeight;
-              icon.style.height = `${toastHeigh}px`;
+              icon.style.height = `${toastHeight}px`;
           }, 1); // Adjust the timeout duration if necessary
           setTimeout(() => {
               const toastHeight = toast.offsetHeight;
@@ -1302,50 +1300,16 @@ function showDeleteConfirmation(countdownId, countdownTitle) {
     pendingDeleteCountdownTitle = countdownTitle;
     
     const modal = document.getElementById('deleteConfirmationModal');
-    const titleElement = document.getElementById('deleteModalTitle');
-    const input = document.getElementById('deleteConfirmationInput');
-    const confirmButton = document.getElementById('deleteConfirmButton');
-    
-    titleElement.textContent = `"${countdownTitle}"`;
-    input.value = '';
-    confirmButton.disabled = true;
-    confirmButton.style.opacity = '0.5';
-    confirmButton.style.cursor = 'not-allowed';
-    
+    document.getElementById('deleteModalTitle').textContent = `“${countdownTitle}”`;
     modal.style.display = 'flex';
-    
-    // Focus the input and add event listener for validation
-    input.focus();
-    input.oninput = function() {
-        const inputValue = input.value.trim();
-        const matches = inputValue === countdownTitle;
-        
-        if (matches) {
-            confirmButton.disabled = false;
-            confirmButton.style.opacity = '1';
-            confirmButton.style.cursor = 'pointer';
-        } else {
-            confirmButton.disabled = true;
-            confirmButton.style.opacity = '0.5';
-            confirmButton.style.cursor = 'not-allowed';
-        }
+    modal.onkeydown = event => {
+        if (event.key === 'Escape') closeDeleteConfirmation();
     };
-    
-    // Allow Enter key to confirm if title matches
-    input.onkeydown = function(e) {
-        if (e.key === 'Enter' && !confirmButton.disabled) {
-            confirmDeleteCountdown();
-        } else if (e.key === 'Escape') {
-            closeDeleteConfirmation();
-        }
-    };
+    document.getElementById('deleteCancelButton').focus();
 }
 
 function closeDeleteConfirmation() {
-    const modal = document.getElementById('deleteConfirmationModal');
-    const input = document.getElementById('deleteConfirmationInput');
-    modal.style.display = 'none';
-    input.value = '';
+    document.getElementById('deleteConfirmationModal').style.display = 'none';
     pendingDeleteCountdownId = null;
     pendingDeleteCountdownTitle = null;
 }
@@ -1358,6 +1322,7 @@ async function confirmDeleteCountdown() {
     
     const countdownId = pendingDeleteCountdownId;
     const countdownTitle = pendingDeleteCountdownTitle;
+    closeDeleteConfirmation();
     
     console.log('[delete] Confirming deletion of countdown:', countdownId);
     
@@ -1366,7 +1331,6 @@ async function confirmDeleteCountdown() {
         const { data: { user } } = await supabaseClient.auth.getUser();
         if (!user) {
             showToast('You must be logged in to delete countdowns', 'error');
-            closeDeleteConfirmation();
             return;
         }
         
@@ -1381,7 +1345,6 @@ async function confirmDeleteCountdown() {
         if (error || !deletedRow) {
             console.error('[delete] Error deleting countdown:', error);
             showToast('Failed to delete countdown: ' + (error?.message || 'Countdown no longer available'), 'error');
-            closeDeleteConfirmation();
             return;
         }
         
@@ -1396,7 +1359,6 @@ async function confirmDeleteCountdown() {
         }
         
         showToast(`Countdown "${countdownTitle}" deleted successfully`, 'success');
-        closeDeleteConfirmation();
         
         // Removing a record also removes the owner's bookmark, if one exists.
         const deletedKey = 'id:' + countdownId;
@@ -1412,7 +1374,6 @@ async function confirmDeleteCountdown() {
     } catch (e) {
         console.error('[delete] Unexpected error during deletion:', e);
         showToast('An error occurred while deleting the countdown', 'error');
-        closeDeleteConfirmation();
     }
 }
 
