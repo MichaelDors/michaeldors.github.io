@@ -1480,66 +1480,86 @@ function initFloatingIcons() {
       });
       reduceMotion.addEventListener('change', finishDigitMorphs);
 
-      function finishDigitMorphs() {
-          for (const cell of document.querySelectorAll('.time-digit.is-changing')) {
-              cell.classList.remove('is-changing');
-              cell.textContent = cell.textContent;
+      // One renderer per slot. The light DOM retains the actual time for layout
+      // and accessibility, while both SVG glyphs share a fixed origin at all times.
+      const digitViews = new WeakMap();
+
+      function createDigitView(cell) {
+          const root = cell.attachShadow({ mode: 'open' });
+          root.append(document.getElementById('digit-morph').content.cloneNode(true));
+          const group = root.querySelector('g');
+          const [old, current] = root.querySelectorAll('text');
+          const [outBlur, inBlur] = root.querySelectorAll('feGaussianBlur');
+          const threshold = root.querySelector('feFuncA');
+          let frame;
+
+          function settle() {
+              cancelAnimationFrame(frame);
+              old.textContent = '';
+              current.textContent = cell.textContent;
+              current.removeAttribute('opacity');
+              current.removeAttribute('filter');
+              group.removeAttribute('filter');
           }
+
+          function update(before, after, animate) {
+              settle();
+              if (!animate || !before || !after) return;
+              old.textContent = before;
+              current.setAttribute('filter', 'url(#new)');
+              group.setAttribute('filter', 'url(#threshold)');
+              const start = performance.now();
+              function draw(now) {
+                  if (!cell.isConnected) return;
+                  const t = Math.max(0, (now - start) / 480);
+                  if (t >= 1) return settle();
+                  const eased = t * t * (3 - 2 * t);
+                  // Ramp from normal antialiasing to the hard edge and back.
+                  const strength = Math.min(1, 5 * t, 5 * (1 - t)) ** 2;
+                  threshold.setAttribute('slope', 1 + 23 * strength);
+                  threshold.setAttribute('intercept', -10 * strength);
+                  blend(old, outBlur, eased);
+                  blend(current, inBlur, 1 - eased);
+                  frame = requestAnimationFrame(draw);
+              }
+              draw(start);
+          }
+
+          function blend(glyph, blur, fade) {
+              blur.setAttribute('stdDeviation', fade * (4 + 10 * fade));
+              glyph.setAttribute('opacity', 1 - Math.pow(fade, 2.55));
+          }
+
+          digitViews.set(cell, { update, settle });
       }
 
-      // Keep both blurs and the alpha threshold inside one SVG filter tree.
-      // The shadow root keeps the decorative old digit out of clock.textContent.
-      function morphDigit(cell, before, after) {
-          const overlay = document.createElement('span');
-          overlay.className = 'digit-overlay';
-          overlay.setAttribute('aria-hidden', 'true');
-          const root = overlay.attachShadow({ mode: 'open' });
-          root.append(document.getElementById('digit-morph').content.cloneNode(true));
-          const glyphs = root.querySelectorAll('text');
-          const blurs = root.querySelectorAll('feGaussianBlur');
-          glyphs[0].textContent = before;
-          glyphs[1].textContent = after;
-          cell.classList.add('is-changing');
-          cell.prepend(overlay);
-
-          const start = performance.now();
-          function draw(now) {
-              if (!overlay.isConnected) return;
-              const t = Math.min(1, Math.max(0, (now - start) / 480));
-              if (t === 1) {
-                  overlay.remove();
-                  cell.classList.remove('is-changing');
-                  return;
-              }
-              const eased = t * t * (3 - 2 * t);
-              for (let i = 0; i < 2; i++) {
-                  const fade = i ? 1 - eased : eased;
-                  const radius = fade * (4 + 10 * fade);
-                  blurs[i].setAttribute('stdDeviation', radius);
-                  glyphs[i].setAttribute('opacity', 1 - Math.pow(fade, 2.55));
-              }
-              requestAnimationFrame(draw);
+      function finishDigitMorphs() {
+          for (const cell of document.querySelectorAll('.time-digit')) {
+              digitViews.get(cell)?.settle();
           }
-          requestAnimationFrame(draw);
       }
 
       function renderTime(clock, value, allowMotion = true) {
           const next = String(value);
           const previous = clock.textContent;
           let row = clock.firstElementChild;
-          if (row && previous === next) return;
+          const useSvg = allowMotion && morphDigits && !reduceMotion.matches && enablecardmode !== "1";
+          const sameRenderer = row?.classList.contains('shapeshift') === useSvg;
+          if (sameRenderer && previous === next) return;
           // Reserve both places in time fields even when labels omit the leading zero.
           const layout = next.replace(/\d+/g, digits =>
               '#'.repeat(Math.max(digits.length, 2)));
-          const reuse = row?.dataset.layout === layout;
+          const reuse = sameRenderer && row.dataset.layout === layout;
           if (!reuse) {
               row = document.createElement('span');
               row.className = 'time-grid';
+              row.classList.toggle('shapeshift', useSvg);
               row.dataset.layout = layout;
               for (const char of layout) {
                   if (char === '#') {
                       const cell = document.createElement('span');
                       cell.className = 'time-digit';
+                      if (useSvg) createDigitView(cell);
                       row.append(cell);
                   } else {
                       row.append(char);
@@ -1547,8 +1567,7 @@ function initFloatingIcons() {
               }
               clock.replaceChildren(row);
           }
-          const animate = reuse && allowMotion && morphDigits && !reduceMotion.matches &&
-              !document.hidden && enablecardmode !== "1";
+          const animate = reuse && useSvg && !document.hidden;
           let index = 0;
           for (const digits of next.match(/\d+/g) || []) {
               for (const digit of digits.padStart(2, ' ')) {
@@ -1556,9 +1575,8 @@ function initFloatingIcons() {
                   const before = cell.textContent;
                   const after = digit.trim();
                   if (before === after) continue;
-                  cell.classList.remove('is-changing');
                   cell.textContent = after;
-                  if (animate && before && after) morphDigit(cell, before, after);
+                  if (useSvg) digitViews.get(cell).update(before, after, animate);
               }
           }
       }
