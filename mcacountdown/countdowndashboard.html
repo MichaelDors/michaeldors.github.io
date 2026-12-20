@@ -2,14 +2,14 @@
 <html lang="en">
 
 <head>
-    <link rel="stylesheet" href="countdown-cards.css?v=20261026-1">
+    <link rel="stylesheet" href="countdown-cards.css?v=20261220-1">
     <link rel="stylesheet" href="dashboard.css?v=20261026-2">
     <link rel="stylesheet" href="motion.css?v=20260926-1">
     <link rel="stylesheet" href="dropdown.css?v=20261026-1">
     <script src="motion.js?v=20260926-1"></script>
     <script src="dashboard-create.js?v=20261026-1" defer></script>
-    <link rel="stylesheet" href="social.css?v=20261026-1">
-    <script src="social.js?v=20261026-1" defer></script>
+    <link rel="stylesheet" href="social.css?v=20261220-2">
+    <script src="social.js?v=20261220-1" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One" rel="stylesheet">
@@ -87,18 +87,18 @@
         <div id="yourLinksContainer" class="links-container"></div>
         <div class="social-surface" data-social-status>
             <section class="social-section" aria-labelledby="shared-heading">
-                <h2 id="shared-heading">Shared with you</h2><p class="social-meta">Countdowns you’re invited to help edit.</p>
+                <h2 id="shared-heading"><i aria-hidden="true" class="fa-solid fa-user-group"></i> Shared with you</h2><p class="social-meta">Countdowns you’re invited to help edit.</p>
                 <div id="shared-countdowns" class="social-grid"></div>
             </section>
             <section class="social-section" aria-labelledby="invitations-heading">
-                <h2 id="invitations-heading">Editor invitations</h2><div id="countdown-inbox" class="social-grid"></div>
+                <h2 id="invitations-heading"><i aria-hidden="true" class="fa-solid fa-envelope-open-text"></i> Editor invitations</h2><div id="countdown-inbox" class="social-grid"></div>
             </section>
             <section class="social-section" aria-labelledby="popular-heading">
-                <div class="social-section-heading"><div><h2 id="popular-heading">Popular countdowns</h2><p class="social-meta">Discover what people are counting down to. Ranked by views over the last 7 days.</p></div><button id="social-retry" class="social-button social-secondary" type="button">Refresh</button></div>
+                <div class="social-section-heading"><div><h2 id="popular-heading"><i aria-hidden="true" class="fa-solid fa-fire"></i> Popular countdowns</h2><p class="social-meta">Discover what people are counting down to. Ranked by views over the last 7 days.</p></div><button id="social-retry" class="social-button social-secondary" type="button">Refresh</button></div>
                 <div id="popular-countdowns" class="social-grid"></div>
             </section>
             <section class="social-section" aria-labelledby="people-heading">
-                <h2 id="people-heading">Your people</h2><div id="following-people" class="social-people"></div>
+                <h2 id="people-heading"><i aria-hidden="true" class="fa-solid fa-heart"></i> Your people</h2><div id="following-people" class="social-people"></div>
                 <form id="people-search" class="social-search" role="search"><label class="social-meta" for="people-query">Find people</label><input id="people-query" type="search" maxlength="80" placeholder="Search by name" autocomplete="off"><button class="social-button" type="submit">Search</button></form>
                 <div id="people-results" class="social-people" role="status" aria-live="polite"></div>
             </section>
