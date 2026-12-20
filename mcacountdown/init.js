@@ -1,5 +1,5 @@
 (function () {
-    const betaAppScriptSrc = "betaapp.js?v=20261127-1";
+    const betaAppScriptSrc = "betaapp.js?v=20261219-1";
 
     if (window._initJsLoaded) {
         console.log("init.js already loaded, exiting immediately");
@@ -31,7 +31,7 @@
     // loader below before betaapp.js starts.
     if (parameter('cardmode') && !parameter('id') && !existingScript && !scriptAlreadyLoaded && !window._betaAppAppended) {
         window.CountdownDataSource = window.location.search;
-        window.CountdownDataSourceOrigin = "url";
+        window.CountdownDataSourceOrigin = "preview";
         window._obtainedData = true;
         window._initJsLoaded = true;
         const script = document.createElement("script");
@@ -155,43 +155,84 @@
     // Test the function (only run once)
     (async function GetDataSource() {
         if (!window._obtainedData && !window._betaAppAppended) {
-            if (parameter('id')) {
-                const countdownId = parameter('id');
+            const params = new URLSearchParams(location.search);
+            const lifecycle = window.MinutehandLifecycle;
+            // Resolve a personal shortcut before classifying a bare creation URL.
+            if (!params.has('id') && !params.has('draft') && !params.has('date') && !params.has('schedule') && location.hash) {
+                const hash = location.hash.slice(1);
+                try {
+                    const name = decodeURIComponent(hash).trim().toLowerCase();
+                    const links = lifecycle.readArray(localStorage, 'dashboardsaved');
+                    const match = links.find(link => {
+                        try {
+                            const url = new URL(link.url, location.href);
+                            return (url.searchParams.get('title') || link.title || '').trim().toLowerCase() === name;
+                        } catch { return false; }
+                    });
+                    if (match) { location.replace(match.url); return; }
+                } catch {}
+            }
+            if (params.has('id')) {
+                const countdownId = params.get('id');
+                window.CountdownDataID = countdownId;
+                if (!countdownId) { unavailable(); return; }
                 const sourceCountdowndata = await getCountdownData(countdownId);
                 if (!sourceCountdowndata) { unavailable(); return; }
                 window.CountdownDataSource = sourceCountdowndata;
                 window.CountdownDataSourceOrigin = "db";
-                window._obtainedData = true;
                 const userRelatedData = await getUserRelatedData(countdownId);
                 if (userRelatedData) window.CountdownUserData = userRelatedData;
-            } else if (parameter('date') || parameter('schedule')) {
-                window.CountdownDataSource = window.location.search;
-                window.CountdownDataSourceOrigin = "url";
-                window._obtainedData = true;
-            }
-            else {
-                // New schedules use the same authenticated creation path as countdowns.
-                window.MinutehandCreationType = parameter('create') === 'schedule' ? 'schedule' : 'countdown';
-                window.CountdownDataSource = window.location.search;
-                if (window.MinutehandCreationType === 'schedule') {
+            } else if (params.has('resume') && lifecycle.draftToken(params.get('resume'))) {
+                // Return from account sign-in to an unmodified legacy bookmark.
+                const token = params.get('resume');
+                const record = lifecycle.readDraft(token);
+                if (record) {
+                    lifecycle.clearDraft(token);
+                    location.replace(location.pathname + record.data);
+                    return;
+                }
+                location.replace('countdowndashboard.html');
+                return;
+            } else if (params.has('date') || params.has('schedule')) {
+                window.CountdownDataSource = location.search;
+                window.CountdownDataSourceOrigin = "legacy";
+                window.MinutehandLegacyURL = location.href;
+            } else {
+                window.CountdownDataSourceOrigin = "draft";
+                const token = params.get('draft');
+                const record = lifecycle.readDraft(token);
+                if (params.has('draft') && !record) {
+                    const panel = document.createElement('main');
+                    panel.className = 'countdown-unavailable';
+                    const title = document.createElement('h1'); title.textContent = 'Draft unavailable';
+                    const note = document.createElement('p'); note.textContent = 'Drafts are kept in the browser tab where you created them. This link is not shareable.';
+                    const create = document.createElement('a'); create.href = 'betatimer.html?createnew=1'; create.textContent = 'Create a countdown';
+                    const dashboard = document.createElement('a'); dashboard.href = 'countdowndashboard.html'; dashboard.textContent = 'Back to dashboard';
+                    panel.append(title, note, create, dashboard); document.body.replaceChildren(panel);
+                    return;
+                }
+                window.MinutehandDraftToken = record ? token : lifecycle.makeToken();
+                window.MinutehandCreationType = params.get('create') === 'schedule' ? 'schedule' : 'countdown';
+                window.CountdownDataSource = record?.data || location.search;
+                if (!record && window.MinutehandCreationType === 'schedule') {
                     const emptySchedule = btoa(JSON.stringify({ schedule_events: [], schedule_exceptions: {} }));
-                    window.CountdownDataSource = '?createnew=1&date=9999-12-30T00:00&title=My%20Schedule&progressposition=bar&schedule=' + emptySchedule;
+                    window.CountdownDataSource = '?date=9999-12-30T00:00&title=My%20Schedule&progressposition=bar&schedule=' + emptySchedule;
                 }
-                // If the user is logged in, set CountdownDataSourceOrigin to "db", else "url"
-                if (window.supabaseClient && window.supabaseClient.auth) {
-                    const { data: { session } } = await window.supabaseClient.auth.getSession();
-                    if (session && session.user) {
-                        window.CountdownDataSourceOrigin = "db";
-                        window._obtainedData = true;
-
-                    } else {
-                        window.CountdownDataSourceOrigin = "testing";
-                        window._obtainedData = true;
+                if (record && new URLSearchParams(record.data).get('schedule') && new URLSearchParams(record.data).get('schedule') !== 'null') {
+                    window.MinutehandCreationType = 'schedule';
+                }
+            }
+            window._obtainedData = true;
+            if (!params.has('cardmode')) {
+                try {
+                    const { data } = await window.supabaseClient.auth.getSession();
+                    window.MinutehandSessionUser = data?.session?.user || null;
+                    if (window.MinutehandSessionUser && !params.has('id') && !params.has('date') && !params.has('schedule') &&
+                        !params.has('draft') && !params.has('createnew') && !params.has('create') &&
+                        lifecycle.readArray(localStorage, 'dashboardsaved').length) {
+                        location.replace('countdowndashboard.html'); return;
                     }
-                } else {
-                    window.CountdownDataSourceOrigin = "testing";
-                    window._obtainedData = true;
-                }
+                } catch { window.MinutehandSessionUser = null; }
             }
 
             if (window._obtainedData && !window._betaAppAppended) {
@@ -236,9 +277,9 @@ function parameter(name) { //returns the value of the parameter it's sent
     var query = window.location.search.substring(1);
     var parameters = query.split('&');
     for (var i = 0; i < parameters.length; i++) {
-        var pair = parameters[i].split('=');
-        if (pair[0] == name) {
-            return pair[1];
+        var separator = parameters[i].indexOf('=');
+        if ((separator < 0 ? parameters[i] : parameters[i].slice(0, separator)) === name) {
+            return separator < 0 ? '' : parameters[i].slice(separator + 1);
         }
     }
     return null;

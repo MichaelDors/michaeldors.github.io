@@ -4587,3 +4587,18 @@ filter: blur(40px);
   border: 1px solid rgba(0, 0, 0, 0.1);;
 }
   
+
+
+/* State-aware footer and independent viewer pin action. */
+#saveBar [disabled], #info-pin-button[disabled] { opacity: .65; cursor: default; }
+#saveBar .savedash { color: white; border: 0; font-family: inherit; margin-top: 0; }
+#saveBar .save-text { display: inline-block; max-width: min(50vw, 330px); vertical-align: middle; }
+#sharingcenter[hidden], #sharing-controls[hidden], #sharingcenter-info[hidden],
+#countdown-info-editor-section[hidden], #sharing-placeholder[hidden] { display: none !important; }
+.info-pin-bar { display: flex; align-items: center; gap: 15px; justify-content: space-between;
+    border: 1px solid var(--cardborder); border-radius: 22px; padding: 14px 16px; margin: 18px 0; }
+.info-pin-bar button { font: inherit; border: 0; border-radius: 16px; padding: 12px 15px; color: white; white-space: nowrap; }
+@media (max-width: 960px) {
+    #saveBar .save-text { font-size: 14px; max-width: min(52vw, 290px); }
+    #saveBar .savedash { font-size: 16px; margin-left: 8px; padding: 12px; }
+}

@@ -227,7 +227,7 @@
             ]);
             if (version !== timerGeneration) return;
             user = session?.user || null;
-            if (!row) { clearTimerAccess('This countdown is unavailable to your account.'); return; }
+            if (!row) { clearTimerAccess('This countdown is unavailable to your account.'); window.MinutehandAccessUnavailable?.(); return; }
             timerRow = row;
             const owner = user?.id === row.creator;
             byId('sharing-fields').disabled = !owner;
@@ -367,10 +367,6 @@
             window.gearIconUpdated = false;
             window.updateGearIconForUser?.();
         } catch { /* Keep the current view; saves still require server authorization. */ }
-    });
-    byId('sharing-copy')?.addEventListener('click', event => {
-        if (!window.CountdownDataID) { status(byId('sharing-status'), 'Save your countdown first.'); return; }
-        copy(new URL(countdownURL(window.CountdownDataID), location.href).href, event.currentTarget).catch(error => status(byId('sharing-status'), error.message, true));
     });
     document.addEventListener('data-ready', loadTimer);
     document.addEventListener('countdown-saved', event => { if (event.detail?.created) loadTimer(); });
