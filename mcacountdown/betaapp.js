@@ -1481,59 +1481,86 @@ function initFloatingIcons() {
       reduceMotion.addEventListener('change', finishDigitMorphs);
 
       function finishDigitMorphs() {
-          for (const row of document.querySelectorAll('.morphing-time')) {
-              row.replaceWith(row.textContent);
+          for (const cell of document.querySelectorAll('.time-digit.is-changing')) {
+              cell.classList.remove('is-changing');
+              cell.textContent = cell.textContent;
           }
       }
 
-      function renderTime(clock, value) {
+      // Keep both blurs and the alpha threshold inside one SVG filter tree.
+      // The shadow root keeps the decorative old digit out of clock.textContent.
+      function morphDigit(cell, before, after) {
+          const overlay = document.createElement('span');
+          overlay.className = 'digit-overlay';
+          overlay.setAttribute('aria-hidden', 'true');
+          const root = overlay.attachShadow({ mode: 'open' });
+          root.append(document.getElementById('digit-morph').content.cloneNode(true));
+          const glyphs = root.querySelectorAll('text');
+          const blurs = root.querySelectorAll('feGaussianBlur');
+          glyphs[0].textContent = before;
+          glyphs[1].textContent = after;
+          cell.classList.add('is-changing');
+          cell.prepend(overlay);
+
+          const start = performance.now();
+          function draw(now) {
+              if (!overlay.isConnected) return;
+              const t = Math.min(1, Math.max(0, (now - start) / 480));
+              if (t === 1) {
+                  overlay.remove();
+                  cell.classList.remove('is-changing');
+                  return;
+              }
+              const eased = t * t * (3 - 2 * t);
+              for (let i = 0; i < 2; i++) {
+                  const fade = i ? 1 - eased : eased;
+                  const radius = fade * (4 + 10 * fade);
+                  blurs[i].setAttribute('stdDeviation', radius);
+                  glyphs[i].setAttribute('opacity', 1 - Math.pow(fade, 2.55));
+              }
+              requestAnimationFrame(draw);
+          }
+          requestAnimationFrame(draw);
+      }
+
+      function renderTime(clock, value, allowMotion = true) {
           const next = String(value);
           const previous = clock.textContent;
-          if (previous === next) return;
-          // Keep a single text run when the unit layout changes or motion is off.
-          if (!morphDigits || reduceMotion.matches || document.hidden || enablecardmode === "1" ||
-              !Element.prototype.animate || previous.replace(/\d/g, '#') !== next.replace(/\d/g, '#')) {
-              clock.textContent = next;
-              return;
-          }
-
-          const row = document.createElement('span');
-          row.className = 'morphing-time';
-          const transitions = [];
-          for (let i = 0; i < next.length; i++) {
-              if (previous[i] === next[i]) {
-                  row.append(next[i]);
-                  continue;
+          let row = clock.firstElementChild;
+          if (row && previous === next) return;
+          // Reserve both places in time fields even when labels omit the leading zero.
+          const layout = next.replace(/\d+/g, digits =>
+              '#'.repeat(Math.max(digits.length, 2)));
+          const reuse = row?.dataset.layout === layout;
+          if (!reuse) {
+              row = document.createElement('span');
+              row.className = 'time-grid';
+              row.dataset.layout = layout;
+              for (const char of layout) {
+                  if (char === '#') {
+                      const cell = document.createElement('span');
+                      cell.className = 'time-digit';
+                      row.append(cell);
+                  } else {
+                      row.append(char);
+                  }
               }
-              const cell = document.createElement('span');
-              cell.style.display = 'inline-block';
-              cell.style.position = 'relative';
-              cell.style.filter = 'url("' + location.href.split('#')[0] + '#digit-threshold") blur(0.45px)';
-              const outgoing = document.createElement('span');
-              const incoming = document.createElement('span');
-              outgoing.style.position = 'absolute';
-              outgoing.style.left = '50%';
-              outgoing.style.transform = 'translateX(-50%)';
-              incoming.style.display = 'block';
-              // Generated content keeps textContent equal to the current time throughout.
-              outgoing.setAttribute('aria-hidden', 'true');
-              outgoing.dataset.digit = previous[i];
-              incoming.textContent = next[i];
-              cell.append(outgoing, incoming);
-              row.append(cell);
-              const frames = [
-                  { filter: 'blur(0em)', opacity: 1 },
-                  { filter: 'blur(0.045em)', opacity: 0.83 },
-                  { filter: 'blur(0.14em)', opacity: 0 }
-              ];
-              const timing = { duration: 480, easing: 'ease-in-out', fill: 'both' };
-              outgoing.animate(frames, timing);
-              transitions.push(incoming.animate(frames, { ...timing, direction: 'reverse' }).finished);
+              clock.replaceChildren(row);
           }
-          clock.replaceChildren(row);
-          Promise.allSettled(transitions).then(() => {
-              if (row.parentNode === clock) clock.textContent = next;
-          });
+          const animate = reuse && allowMotion && morphDigits && !reduceMotion.matches &&
+              !document.hidden && enablecardmode !== "1";
+          let index = 0;
+          for (const digits of next.match(/\d+/g) || []) {
+              for (const digit of digits.padStart(2, ' ')) {
+                  const cell = row.children[index++];
+                  const before = cell.textContent;
+                  const after = digit.trim();
+                  if (before === after) continue;
+                  cell.classList.remove('is-changing');
+                  cell.textContent = after;
+                  if (animate && before && after) morphDigit(cell, before, after);
+              }
+          }
       }
 
       const includeDropdown = document.getElementById('includeDropdown');
@@ -2360,9 +2387,9 @@ function initFloatingIcons() {
           }
           else if (getCookie("millisecond")) {
               if(distance == 1){
-                  document.getElementById("clock").innerHTML = distance + " millisecond"; //no calc, just use milliseconds
+                  renderTime(document.getElementById("clock"), distance + " millisecond", false); //no calc, just use milliseconds
               } else {
-                  document.getElementById("clock").innerHTML = distance + " milliseconds"; //no calc, just use milliseconds
+                  renderTime(document.getElementById("clock"), distance + " milliseconds", false); //no calc, just use milliseconds
               }
               if(enablecardmode == "0"){
                   document.getElementById("clock").style.fontSize = '75px';

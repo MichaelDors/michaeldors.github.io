@@ -25,7 +25,7 @@
     <script src="Dependencies/confetti.js"></script>
     <script src="Dependencies/qrcode.min.js"></script>
 
-	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261220-3"/>
+	<link rel="stylesheet" id="stylesheetmain" href="betastyle.css?v=20261220-4"/>
     <link rel="stylesheet" href="responsive.css?v=20261220-2">
     <link rel="stylesheet" href="countdown-info.css?v=20260930-1">
     <style id="animationHandler"></style>
@@ -42,27 +42,40 @@
 
     <script src="timekeeper.js" defer></script>
     <script src="color-pickers.js?v=20260929-1" defer></script>
-    <script src="settings-layout.js?v=20260929-1" defer></script>
+    <script src="settings-layout.js?v=20261220-4" defer></script>
     <script src="countdown-info.js?v=20260930-1" defer></script>
     <link rel="stylesheet" href="social.css?v=20261220-2">
     <script src="social.js?v=20261220-2" defer></script>
     <script src="countdown-lifecycle.js?v=20261219-1" defer></script>
-    <script src="init.js?v=20261220-3" defer></script>
+    <script src="init.js?v=20261220-4" defer></script>
     
 </head>
 
 <body id="body">
     <input onblur="setcountdowntitle('front');" id="countdowntitle" title="Update or add this Countdown's title" type="text" />
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <defs>
-            <filter id="digit-threshold" x="-50%" y="-25%" width="200%" height="150%">
-                <feColorMatrix type="matrix" values="1 0 0 0 0
-                                                     0 1 0 0 0
-                                                     0 0 1 0 0
-                                                     0 0 0 24 -10"/>
-            </filter>
-        </defs>
-    </svg>
+    <template id="digit-morph">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -120 200 160"
+             style="position:absolute;left:calc(50% - 1em);top:-1.2em;display:block;width:2em;height:1.6em;overflow:visible">
+            <defs>
+                <filter id="old" x="-150%" y="-100%" width="400%" height="300%">
+                    <feGaussianBlur stdDeviation="0"/>
+                </filter>
+                <filter id="new" x="-150%" y="-100%" width="400%" height="300%">
+                    <feGaussianBlur stdDeviation="14"/>
+                </filter>
+                <filter id="threshold" x="-50%" y="-25%" width="200%" height="150%">
+                    <feColorMatrix type="matrix" values="1 0 0 0 0
+                                                         0 1 0 0 0
+                                                         0 0 1 0 0
+                                                         0 0 0 24 -10"/>
+                </filter>
+            </defs>
+            <g filter="url(#threshold)" fill="currentColor" font-size="100" text-anchor="middle">
+                <text filter="url(#old)"></text>
+                <text filter="url(#new)" opacity="0"></text>
+            </g>
+        </svg>
+    </template>
     <p id="clock" class="clock"></p>
 
 

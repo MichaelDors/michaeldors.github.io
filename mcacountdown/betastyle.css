@@ -4603,6 +4603,28 @@ filter: blur(40px);
     #saveBar .savedash { font-size: 16px; margin-left: 8px; padding: 12px; }
 }
 
-.morphing-time [data-digit]::before {
-    content: attr(data-digit);
+.time-grid {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex: none;
+}
+
+.time-digit {
+    display: inline-block;
+    width: max(1ch, 0.62em);
+    text-align: center;
+}
+
+.time-digit.is-changing {
+    visibility: hidden;
+}
+
+.digit-overlay {
+    display: inline-block;
+    width: 100%; margin-right: -100%;
+    height: 0;
+    position: relative;
+    visibility: visible;
+    vertical-align: baseline;
+    overflow: visible;
 }

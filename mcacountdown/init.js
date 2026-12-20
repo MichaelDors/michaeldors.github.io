@@ -1,5 +1,5 @@
 (function () {
-    const betaAppScriptSrc = "betaapp.js?v=20261220-3";
+    const betaAppScriptSrc = "betaapp.js?v=20261220-4";
 
     if (window._initJsLoaded) {
         console.log("init.js already loaded, exiting immediately");

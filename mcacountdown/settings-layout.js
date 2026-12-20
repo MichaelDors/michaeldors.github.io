@@ -186,11 +186,12 @@
         if (clock.style.fontSize !== clock.dataset.fittedSize) clock.dataset.preferredSize = requested;
         const size = Number(clock.dataset.preferredSize) || requested;
         const available = Math.max(1, document.documentElement.clientWidth - 40);
-        const key = [clock.textContent, size, available, document.documentElement.style.getPropertyValue('--typeface')].join('|');
+        const grid = clock.querySelector(".time-grid");
+        const key = [grid?.dataset.layout || clock.textContent, size, available, document.documentElement.style.getPropertyValue('--typeface')].join('|');
         if (key !== measuredKey) {
             clock.style.fontSize = `${size}px`;
             range.selectNodeContents(clock);
-            const textWidth = range.getBoundingClientRect().width;
+            const textWidth = (grid || range).getBoundingClientRect().width;
             measuredSize = textWidth > available ? size * available / textWidth : size;
             measuredKey = key;
         }
