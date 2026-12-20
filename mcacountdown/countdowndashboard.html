@@ -1162,7 +1162,7 @@ async function loadUserCountdowns(userId) {
         dataArray.forEach((row, index) => {
             console.log(`[your-countdowns] Processing row ${index}:`, row);
             // Expect countdown page to be at betatimer with id param
-            const url = new URL(`betatimer?id=${encodeURIComponent(row.id)}`, window.location.href).href;
+            const url = new URL(`betatimer.html?id=${encodeURIComponent(row.id)}`, window.location.href).href;
             const title = extractTitleFromCountdown(row);
             console.log(`[your-countdowns] Row ${index} - url: ${url}, title: ${title}`);
             
@@ -1205,7 +1205,7 @@ async function loadUserCountdowns(userId) {
                     
                     container.innerHTML = '';
                     dataArray.forEach((row, index) => {
-                        const url = new URL(`betatimer?id=${encodeURIComponent(row.id)}`, window.location.href).href;
+                        const url = new URL(`betatimer.html?id=${encodeURIComponent(row.id)}`, window.location.href).href;
                         const title = extractTitleFromCountdown(row);
                         const card = document.createElement('div');
                         card.className = 'card';
@@ -1422,9 +1422,16 @@ let isInitialLoad = true;
 
 // Set up dashboard-specific auth handling
 supabaseClient.auth.onAuthStateChange((_event, session) => {
-    window.dashboardUserId = session?.user?.id || null;
+    const userId = session?.user?.id || null;
+    // Preview frames can broadcast auth events while loading. Keep their DOM intact.
+    const accountChanged = window.dashboardUserId !== userId;
+    window.dashboardUserId = userId;
+    if (accountChanged) {
+        isInitialLoad = true;
+        document.getElementById('yourLinksContainer').replaceChildren();
+    }
     setTimeout(() => {
-    console.log('[dashboard] Auth state changed:', _event, session);
+    if (window.dashboardUserId !== userId) return;
     if (session?.user) {
         // Get current user using supabase.auth.getUser() and upsert using correct fields for RLS
         supabaseClient.auth.getUser().then(({ data }) => {
@@ -1498,7 +1505,7 @@ supabaseClient.auth.onAuthStateChange((_event, session) => {
             console.error('[dashboard] AuthStateChange error:', err);
         });
         
-        // Also load user's own countdowns - call this independently
+        if (!accountChanged) return;
         console.log('[dashboard] Attempting to load user countdowns for', session.user.id);
         loadUserCountdowns(session.user.id).then(() => {
             console.log('[dashboard] Finished loading user countdowns');
@@ -1507,11 +1514,6 @@ supabaseClient.auth.onAuthStateChange((_event, session) => {
         }).finally(() => {
             window.MinutehandMotion?.pageReady();
         });
-    } else {
-        // User signed out
-        console.log('[dashboard] User signed out');
-        isInitialLoad = true; // Reset for next sign in
-        document.getElementById('yourLinksContainer').replaceChildren();
     }
     }, 0);
 });
