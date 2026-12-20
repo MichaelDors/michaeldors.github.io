@@ -17,6 +17,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
     <script src="supabaseclient.js"></script>
+    <script src="countdown-lifecycle.js?v=20261219-1"></script>
     
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="icon.ico">
@@ -114,7 +115,7 @@
                     const urlParams = new URLSearchParams(window.location.search);
                     const countdownId = urlParams.get('id');
                     const profileId = urlParams.get('profile');
-                    const redirectUrl = countdownId ? 'betatimer.html?id=' + encodeURIComponent(countdownId) : profileId ? 'profile.html?id=' + encodeURIComponent(profileId) : 'countdowndashboard.html';
+                    const redirectUrl = MinutehandLifecycle.authDestination(urlParams);
                     window.location.href = redirectUrl;
                 }
             } catch (error) {
@@ -130,7 +131,7 @@
                 const urlParams = new URLSearchParams(window.location.search);
                 const countdownId = urlParams.get('id');
                 const profileId = urlParams.get('profile');
-                const destination = countdownId ? 'countdowndashboard.html?id=' + encodeURIComponent(countdownId) : profileId ? 'countdowndashboard.html?profile=' + encodeURIComponent(profileId) : 'countdowndashboard.html';
+                const destination = MinutehandLifecycle.authDestination(urlParams, true);
                 const redirectUrl = new URL(destination, window.location.href).href;
                 
                 const { error } = await supabaseClient.auth.signInWithOAuth({
@@ -178,7 +179,7 @@
                 const urlParams = new URLSearchParams(window.location.search);
                 const countdownId = urlParams.get('id');
                 const profileId = urlParams.get('profile');
-                    const redirectUrl = countdownId ? 'betatimer.html?id=' + encodeURIComponent(countdownId) : profileId ? 'profile.html?id=' + encodeURIComponent(profileId) : 'countdowndashboard.html';
+                    const redirectUrl = MinutehandLifecycle.authDestination(urlParams);
                 window.location.href = redirectUrl;
                 
             } catch (error) {
