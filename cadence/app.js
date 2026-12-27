@@ -10986,209 +10986,60 @@ function setupSetDetailAddSongCoverInteraction(addSongHalf, coverStack) {
   if (!addSongHalf || !coverStack) return;
   if (!(window.matchMedia && window.matchMedia("(hover: hover)").matches) || shouldReduceMotion()) return;
   if (coverStack.dataset.coverStackInteractionBound === "1") return;
-  coverStack.dataset.coverStackInteractionBound = "1";
 
   const covers = Array.from(coverStack.querySelectorAll(".set-add-song-cover"));
   if (!covers.length) return;
+  coverStack.dataset.coverStackInteractionBound = "1";
 
-  let rafId = null;
   let resetTimer = null;
-  let targetActiveIndex = -1;
-  let currentActiveIndex = -1;
-  let targetBiasX = 0;
-  let targetBiasY = 0;
-  let currentBiasX = 0;
-  let currentBiasY = 0;
-  const interactionBoundAt = Date.now();
-  const interactionWarmupMs = 420;
-  const pointerMoveActivationDelta = 1.6;
-  let hasPrimedPointerMove = false;
-  let hasInteractionArmed = false;
-  let lastPointerX = null;
-  let lastPointerY = null;
 
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-  const clearResetTimer = () => {
-    if (!resetTimer) return;
+  // CSS eases each cover to its destination. Interpolating the index would
+  // activate every cover between the pointer and the idle state (-1).
+  const setActiveCover = (activeIndex, biasX = 0, biasY = 0) => {
     clearTimeout(resetTimer);
     resetTimer = null;
-  };
+    coverStack.classList.toggle("is-hovering", activeIndex >= 0);
 
-  const applyTransforms = () => {
-    const isActive = currentActiveIndex > -0.15;
-
-    covers.forEach((cover) => {
-      const baseZ = cover.dataset.baseZ || "1";
-      cover.style.zIndex = baseZ;
-      if (!isActive) {
-        cover.style.setProperty("--cover-drift-x", "0px");
-        cover.style.setProperty("--cover-drift-y", "0px");
-        cover.style.setProperty("--cover-tilt-x", "0deg");
-        cover.style.setProperty("--cover-tilt-y", "0deg");
-        cover.style.setProperty("--cover-hover-scale", "1");
-        return;
-      }
-
-      const coverIndex = Number(cover.dataset.coverIndex || "0");
-      const distance = coverIndex - currentActiveIndex;
-      const absDistance = Math.abs(distance);
-      const primary = clamp(1 - absDistance, 0, 1);
-      const secondary = clamp(1 - (absDistance / 2.6), 0, 1);
-      const direction = distance === 0 ? 0 : (distance > 0 ? 1 : -1);
-
-      const fanSpread = direction * 5.2 * secondary;
-      const fanLift = -1.6 * secondary;
-      const fanTilt = direction * 0.8 * secondary;
-
-      const peekDirection = targetBiasX >= 0 ? 1 : -1;
-      const activeShiftX = (peekDirection * 4.2 + currentBiasX * 2.4) * primary;
-      const activeShiftY = (-7.2 + currentBiasY * 0.9) * primary;
-
-      const driftX = fanSpread + activeShiftX;
-      const driftY = fanLift + activeShiftY;
-      const tiltX = (-2.3 * currentBiasY) * primary;
-      const tiltY = fanTilt + (4.1 * currentBiasX * primary);
-      const hoverScale = 1 + (0.026 * primary);
+    covers.forEach((cover, index) => {
+      const distance = index - activeIndex;
+      const active = distance === 0;
+      const weight = activeIndex < 0 ? 0 : Math.max(0, 1 - Math.abs(distance) / 2.6);
+      const spread = Math.sign(distance) * weight;
+      const driftX = active ? biasX * 6.6 : spread * 5.2;
+      const driftY = -1.6 * weight + (active ? -7.2 + biasY * 0.9 : 0);
+      const tiltX = active ? -2.3 * biasY : 0;
+      const tiltY = active ? 4.1 * biasX : spread * 0.8;
 
       cover.style.setProperty("--cover-drift-x", `${driftX.toFixed(2)}px`);
       cover.style.setProperty("--cover-drift-y", `${driftY.toFixed(2)}px`);
       cover.style.setProperty("--cover-tilt-x", `${tiltX.toFixed(2)}deg`);
       cover.style.setProperty("--cover-tilt-y", `${tiltY.toFixed(2)}deg`);
-      cover.style.setProperty("--cover-hover-scale", hoverScale.toFixed(3));
+      cover.style.setProperty("--cover-hover-scale", active ? "1.026" : "1");
     });
-
-    coverStack.classList.toggle("is-hovering", isActive);
   };
 
-  const stepAnimation = () => {
-    rafId = null;
-
-    if (shouldReduceMotion()) {
-      targetActiveIndex = -1;
-      currentActiveIndex = -1;
-      targetBiasX = 0;
-      targetBiasY = 0;
-      currentBiasX = 0;
-      currentBiasY = 0;
-      applyTransforms();
-      return;
-    }
-
-    const activeEase = targetActiveIndex < 0 ? 0.16 : 0.24;
-    currentActiveIndex += (targetActiveIndex - currentActiveIndex) * activeEase;
-    currentBiasX += (targetBiasX - currentBiasX) * 0.2;
-    currentBiasY += (targetBiasY - currentBiasY) * 0.2;
-
-    applyTransforms();
-
-    const stillEasing =
-      Math.abs(targetActiveIndex - currentActiveIndex) > 0.01 ||
-      Math.abs(targetBiasX - currentBiasX) > 0.01 ||
-      Math.abs(targetBiasY - currentBiasY) > 0.01;
-    const shouldKeepRunning = targetActiveIndex >= 0 || stillEasing;
-    if (shouldKeepRunning) {
-      rafId = requestAnimationFrame(stepAnimation);
-    }
-  };
-
-  const ensureAnimationLoop = () => {
-    if (rafId) return;
-    rafId = requestAnimationFrame(stepAnimation);
-  };
-
-  const resetInteraction = () => {
-    targetActiveIndex = -1;
-    targetBiasX = 0;
-    targetBiasY = 0;
-    ensureAnimationLoop();
-  };
-
-  const scheduleSoftReset = () => {
-    if (resetTimer) return;
-    resetTimer = setTimeout(() => {
-      resetTimer = null;
-      resetInteraction();
-    }, 70);
-  };
-
-  const setActiveFromEvent = (event) => {
-    if (coverStack.classList.contains("is-entry-pending")) return false;
-    const activeCover = event.target?.closest?.(".set-add-song-cover");
-    if (!activeCover || !coverStack.contains(activeCover)) return false;
-
-    const nextIndex = covers.indexOf(activeCover);
-    if (nextIndex < 0) return false;
-    clearResetTimer();
-    targetActiveIndex = nextIndex;
-
-    const activeRect = activeCover.getBoundingClientRect();
-    if (!activeRect.width || !activeRect.height) return false;
-
-    targetBiasX = Math.max(-1, Math.min(1, ((event.clientX - activeRect.left) / activeRect.width) * 2 - 1));
-    targetBiasY = Math.max(-1, Math.min(1, ((event.clientY - activeRect.top) / activeRect.height) * 2 - 1));
-    return true;
-  };
-
-  coverStack.addEventListener("pointerenter", (event) => {
-    hasPrimedPointerMove = false;
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-  });
-
+  const resetInteraction = () => setActiveCover(-1);
   coverStack.addEventListener("pointermove", (event) => {
-    if (shouldReduceMotion()) {
-      resetInteraction();
-      return;
-    }
-    if (coverStack.classList.contains("is-entry-pending")) return;
-    if ((Date.now() - interactionBoundAt) < interactionWarmupMs) return;
-    const activeCover = event.target?.closest?.(".set-add-song-cover");
-    const isOverCover = Boolean(activeCover && coverStack.contains(activeCover));
-
-    if (!hasPrimedPointerMove) {
-      hasPrimedPointerMove = true;
-      lastPointerX = event.clientX;
-      lastPointerY = event.clientY;
+    if (event.pointerType === "touch" || shouldReduceMotion() || coverStack.classList.contains("is-entry-pending")) return;
+    const cover = event.target.closest(".set-add-song-cover");
+    const index = covers.indexOf(cover);
+    if (index < 0) {
+      // Allow the pointer to cross small gaps without dropping the whole fan.
+      if (!resetTimer && coverStack.classList.contains("is-hovering")) {
+        resetTimer = setTimeout(resetInteraction, 70);
+      }
       return;
     }
 
-    const deltaX = lastPointerX === null ? 0 : (event.clientX - lastPointerX);
-    const deltaY = lastPointerY === null ? 0 : (event.clientY - lastPointerY);
-    const pointerDelta = Math.hypot(deltaX, deltaY);
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    if (!hasInteractionArmed) {
-      if (!isOverCover || pointerDelta < pointerMoveActivationDelta) return;
-      hasInteractionArmed = true;
-    }
-
-    if (!isOverCover && targetActiveIndex < 0) return;
-
-    if (!setActiveFromEvent(event)) {
-      scheduleSoftReset();
-      return;
-    }
-    ensureAnimationLoop();
+    const rect = cover.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const biasX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const biasY = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    setActiveCover(index, biasX, biasY);
   });
 
-  coverStack.addEventListener("pointerleave", () => {
-    clearResetTimer();
-    hasPrimedPointerMove = false;
-    hasInteractionArmed = false;
-    lastPointerX = null;
-    lastPointerY = null;
-    resetInteraction();
-  });
-
-  coverStack.addEventListener("pointercancel", () => {
-    clearResetTimer();
-    hasPrimedPointerMove = false;
-    hasInteractionArmed = false;
-    lastPointerX = null;
-    lastPointerY = null;
-    resetInteraction();
-  });
+  coverStack.addEventListener("pointerleave", resetInteraction);
+  coverStack.addEventListener("pointercancel", resetInteraction);
 }
 
 async function hydrateSetDetailAddSongCoverStack(coverStack, songs, renderToken) {
@@ -11333,7 +11184,7 @@ function renderSetDetailAddSongCoverStack(addSongHalf, songs, animateEntry = tru
 
     songs.forEach((song, index) => {
       const cover = document.createElement("div");
-      cover.className = "set-add-song-cover song-album-art-container";
+      cover.className = "set-add-song-cover";
       cover.dataset.songId = String(song.id);
       cover.classList.add("is-cleared");
 
@@ -11356,8 +11207,6 @@ function renderSetDetailAddSongCoverStack(addSongHalf, songs, animateEntry = tru
       cover.style.setProperty("--cover-base-rot", `${baseRotation}deg`);
       cover.style.setProperty("--cover-fallback-hue-a", `${hueA}`);
       cover.style.setProperty("--cover-fallback-hue-b", `${hueB}`);
-      cover.dataset.coverIndex = String(index);
-      cover.dataset.baseZ = String(zOrder[index] || (index + 1));
       cover.style.zIndex = String(zOrder[index] || (index + 1));
       if (shouldAnimateEntry) {
         cover.style.setProperty("--cover-entry-y", `${entryInitialLift}px`);
@@ -11381,8 +11230,10 @@ function renderSetDetailAddSongCoverStack(addSongHalf, songs, animateEntry = tru
       img.loading = "lazy";
       img.decoding = "async";
 
-      cover.appendChild(fallback);
-      cover.appendChild(img);
+      const artwork = document.createElement("div");
+      artwork.className = "song-album-art-container";
+      artwork.append(fallback, img);
+      cover.appendChild(artwork);
       coverStack.appendChild(cover);
     });
 
