@@ -2280,47 +2280,42 @@ ul.song-resource-usage-list {
   transition: opacity 1.5s ease;
 }
 
-/* Keep the hit area at rest while the artwork moves under the pointer. */
-.set-add-song-cover {
+.set-add-song-cover.song-album-art-container {
   position: absolute;
   left: 50%;
   bottom: -32px;
   width: 84px;
   height: 84px;
+  max-width: 84px;
+  max-height: 84px;
+  margin: 0;
   border-radius: 0.95rem;
   transform-style: preserve-3d;
+  pointer-events: auto;
   cursor: pointer;
   transform-origin: 50% 96%;
-  transform:
-    translate3d(calc(-50% + var(--cover-base-x, 0px)), var(--cover-base-y, 0px), 0)
-    rotate(var(--cover-base-rot, 0deg));
-  transition: opacity 0.34s ease;
-}
-
-.set-add-song-cover > .song-album-art-container {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  pointer-events: none;
-  animation: none;
-  transform-origin: inherit;
   will-change: transform;
-  transition: transform 0.5s cubic-bezier(0.2, 0.98, 0.3, 1), filter 0.38s ease;
-  transition-delay: inherit;
+  transition: transform 0.5s cubic-bezier(0.2, 0.98, 0.3, 1), filter 0.38s ease, opacity 0.34s ease;
+  opacity: 1;
   transform:
     translate3d(
-      var(--cover-drift-x, 0px),
-      calc(var(--cover-drift-y, 0px) + var(--cover-entry-y, 0px)),
+      calc(-50% + var(--cover-base-x, 0px) + var(--cover-drift-x, 0px)),
+      calc(var(--cover-base-y, 0px) + var(--cover-drift-y, 0px) + var(--cover-entry-y, 0px)),
       0
     )
+    rotate(var(--cover-base-rot, 0deg))
     rotateX(var(--cover-tilt-x, 0deg))
     rotateY(var(--cover-tilt-y, 0deg))
     scale(calc(var(--cover-hover-scale, 1) * var(--cover-entry-scale, 1)));
 }
 
-.set-add-song-cover > .song-album-art-container::before,
-.set-add-song-cover > .song-album-art-container::after {
+/* The catalog tilts the entire cover. Keep its highlights fixed to the image. */
+.set-add-song-cover.song-album-art-container::before,
+.set-add-song-cover.song-album-art-container::after {
   border-radius: inherit;
+  z-index: 1;
+  transform: none;
+  transition: none;
 }
 
 .set-add-song-cover .set-add-song-cover-image.song-album-art {
@@ -2328,6 +2323,7 @@ ul.song-resource-usage-list {
   height: 100%;
   min-height: 0;
   border-radius: inherit;
+  z-index: 0;
   opacity: 0;
   filter: none;
   transform: none;
@@ -2367,7 +2363,7 @@ ul.song-resource-usage-list {
   opacity: 0 !important;
 }
 
-.set-add-song-cover-stack.is-hovering .set-add-song-cover > .song-album-art-container {
+.set-add-song-cover-stack.is-hovering .set-add-song-cover {
   filter: saturate(1.03) brightness(1.015);
 }
 
@@ -5109,9 +5105,11 @@ textarea {
     height: 92px;
   }
 
-  .set-add-song-cover {
+  .set-add-song-cover.song-album-art-container {
     width: 72px;
     height: 72px;
+    max-width: 72px;
+    max-height: 72px;
     bottom: -26px;
   }
 }
